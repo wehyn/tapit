@@ -375,8 +375,23 @@ test("public profile keeps its primary actions usable at narrow phone widths", a
       /ui-sans-serif/,
     );
     const linkedIn = page.getByRole("link", { name: "LinkedIn" });
+    const lastProfileLinkRow = page
+      .getByRole("list", { name: "Profile links" })
+      .locator("li")
+      .last();
+    const saveContact = page.getByRole("button", { name: "Save contact" });
     await expect(linkedIn).toBeVisible();
-    await expect(page.getByRole("button", { name: "Save contact" })).toBeVisible();
+    await expect(lastProfileLinkRow).toBeVisible();
+    await expect(saveContact).toBeVisible();
+    const [lastProfileLinkRowBox, saveContactBox] = await Promise.all([
+      lastProfileLinkRow.boundingBox(),
+      saveContact.boundingBox(),
+    ]);
+    expect(lastProfileLinkRowBox).not.toBeNull();
+    expect(saveContactBox).not.toBeNull();
+    expect(saveContactBox!.y).toBeGreaterThan(
+      lastProfileLinkRowBox!.y + lastProfileLinkRowBox!.height,
+    );
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
       .toBeLessThanOrEqual(width);

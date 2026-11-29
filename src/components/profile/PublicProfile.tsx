@@ -614,9 +614,6 @@ export function PublicProfile({
         <div
           className={`grid ${publicMobileLayout ? "gap-2" : compactPhonePreview ? "gap-3" : phonePreview ? "gap-4" : "gap-6"}`}
         >
-          {publicMobileLayout && canSaveContact ? (
-            <div className="grid grid-cols-1 gap-2">{saveContactAction}</div>
-          ) : null}
           {links.length > 0 ? (
             <ul
               className={`tapit-profile-stagger ${profileLinkGap} grid`}
@@ -624,6 +621,9 @@ export function PublicProfile({
             >
               {links.map((link) => renderLink(link))}
             </ul>
+          ) : null}
+          {publicMobileLayout && canSaveContact ? (
+            <div className="grid grid-cols-1 gap-2">{saveContactAction}</div>
           ) : null}
           {publicMobileLayout && contactError ? (
             <p className="text-center text-sm text-tapit-danger" role="alert">
