@@ -11,6 +11,13 @@ export async function setDemoMediaUploadControl(page: Page, control: DemoMediaUp
   }, control);
 }
 
+export async function expectCustomerProfilePublished(page: Page) {
+  await expect(page.getByRole("button", { name: /^Publish(?: changes)?$/ })).toHaveCount(0);
+  await expect(
+    page.getByText("Profile published. Your active card paths now show this version."),
+  ).toHaveCount(0);
+}
+
 export async function resetDemoHarness(page: Page) {
   await page.goto("/login");
   await page.evaluate(() => {

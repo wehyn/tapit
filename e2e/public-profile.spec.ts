@@ -3,7 +3,12 @@ import sharp from "sharp";
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import { resetDemoHarness, signInAsAdmin, signInAsCustomer } from "./support/demo-harness";
+import {
+  expectCustomerProfilePublished,
+  resetDemoHarness,
+  signInAsAdmin,
+  signInAsCustomer,
+} from "./support/demo-harness";
 
 async function skipNavigationTourIfPresent(page: Page) {
   await expect(page.getByRole("dialog", { name: "Before you publish" })).toHaveCount(0);
@@ -35,9 +40,7 @@ async function publishWarmStudioProfile(page: Page) {
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page.getByText("Visitors still see the last published version.")).toBeVisible();
   await page.getByRole("button", { name: "Publish changes" }).click();
-  await expect(
-    page.getByText("Profile published. Your active card paths now show this version."),
-  ).toBeVisible();
+  await expectCustomerProfilePublished(page);
 }
 
 async function prepareLegacyProfile(page: Page) {
@@ -907,9 +910,7 @@ test("demo card claim, publish, and resolver activation complete as one flow", a
   await page.getByRole("button", { name: "Confirm and attach card" }).click();
   await expect(page).toHaveURL(/\/app\/profile$/);
   await page.getByRole("button", { name: /^Publish(?: changes)?$/ }).click();
-  await expect(
-    page.getByText("Profile published. Your active card paths now show this version."),
-  ).toBeVisible();
+  await expectCustomerProfilePublished(page);
 
   await page.goto("/c/claimable-card-demo");
   await expect(page.getByRole("heading", { name: "Claimed profile" })).toBeVisible();

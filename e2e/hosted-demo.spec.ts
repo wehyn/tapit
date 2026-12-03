@@ -1,5 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
+import { expectCustomerProfilePublished } from "./support/demo-harness";
+
 // Hosted demo runs are intentionally opt-in and must identify their exact
 // non-production app and Convex target. Local demo coverage remains in public-profile.spec.ts.
 const deployment = process.env.CONVEX_DEPLOYMENT ?? "";
@@ -140,7 +142,7 @@ test("hosted card claim publishes across two browser contexts", async ({ browser
     await customerPage.getByRole("button", { name: "Confirm and attach card" }).click();
     await expect(customerPage).toHaveURL(/\/app\/profile$/);
     await customerPage.getByRole("button", { name: "Publish" }).click();
-    await expect(customerPage.getByText(/Profile published/)).toBeVisible();
+    await expectCustomerProfilePublished(customerPage);
 
     // The token is unchanged and the admin's reactive card view observes the
     // activation/publication performed by the other context.

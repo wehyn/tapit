@@ -127,6 +127,13 @@ const photoPickerClass =
 
 export type ProfileEditorView = "profile" | "customize";
 
+const profilePublishedNotice = "Profile published. Your active card paths now show this version.";
+
+function profilePublishMessage(view: ProfileEditorView) {
+  if (view === "profile") return null;
+  return { tone: "success" as const, text: profilePublishedNotice };
+}
+
 function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -499,10 +506,7 @@ function DemoProfileEditor({
           ],
         };
       });
-      setMessage({
-        tone: "success",
-        text: "Profile published. Your active card paths now show this version.",
-      });
+      setMessage(profilePublishMessage(view));
     } catch (error) {
       setMessage({
         tone: "error",
@@ -1284,10 +1288,7 @@ function LiveProfileEditorContent({
         expectedMediaRevision: mediaRevisionRef.current,
       });
       setDraft(null);
-      setMessage({
-        tone: "success",
-        text: "Profile published. Your active card paths now show this version.",
-      });
+      setMessage(profilePublishMessage(view));
     } catch (error) {
       setMessage({
         tone: "error",

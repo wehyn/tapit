@@ -1,7 +1,12 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-import { resetDemoHarness, signInAsAdmin, signInAsCustomer } from "./support/demo-harness";
+import {
+  expectCustomerProfilePublished,
+  resetDemoHarness,
+  signInAsAdmin,
+  signInAsCustomer,
+} from "./support/demo-harness";
 
 async function expectNoA11yViolations(page: Page) {
   const results = await new AxeBuilder({ page }).analyze();
@@ -58,9 +63,7 @@ test("published profile disclosure is keyboard accessible", async ({ page }) => 
   await page.getByLabel("About copy").fill("Keyboard-friendly studio details.");
   await page.getByRole("button", { name: "Save draft" }).click();
   await page.getByRole("button", { name: "Publish changes" }).click();
-  await expect(
-    page.getByText("Profile published. Your active card paths now show this version."),
-  ).toBeVisible();
+  await expectCustomerProfilePublished(page);
 
   await page.goto("/mara-velasquez");
   await expect(page.getByRole("heading", { name: "Mara Velasquez" })).toBeVisible();

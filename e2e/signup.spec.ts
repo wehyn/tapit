@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { resetDemoHarness } from "./support/demo-harness";
+import { expectCustomerProfilePublished, resetDemoHarness } from "./support/demo-harness";
 
 async function addGuidedSignupLink(
   page: import("@playwright/test").Page,
@@ -140,9 +140,7 @@ test("customer signup starts from the public login page", async ({ page }) => {
   await expect(customerNavigation.getByRole("link", { name: "Help", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: /^Publish(?: changes)?$/ }).click();
-  await expect(
-    page.getByText("Profile published. Your active card paths now show this version."),
-  ).toBeVisible();
+  await expectCustomerProfilePublished(page);
   await page.goto("/new-tapit-customer");
   await expect(
     page.getByRole("list", { name: "Profile links" }).getByRole("link", {

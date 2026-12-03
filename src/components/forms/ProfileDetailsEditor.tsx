@@ -175,6 +175,32 @@ function ProfileIdentityForm({
           value={draft.bio ?? ""}
         />
       </div>
+      <div className="grid min-w-0 gap-4 sm:grid-cols-3">
+        <Field
+          id="profile-email"
+          label="Email"
+          onChange={(event) => onChange("email", event.target.value || undefined)}
+          placeholder="you@example.com"
+          type="email"
+          value={draft.email ?? ""}
+        />
+        <Field
+          id="profile-phone"
+          label="Phone"
+          onChange={(event) => onChange("phone", event.target.value || undefined)}
+          placeholder="+63 917 555 0184"
+          type="tel"
+          value={draft.phone ?? ""}
+        />
+        <Field
+          id="profile-website"
+          label="Website"
+          onChange={(event) => onChange("website", event.target.value || undefined)}
+          placeholder="https://yourwebsite.com"
+          type="url"
+          value={draft.website ?? ""}
+        />
+      </div>
     </Card>
   );
 }
@@ -269,38 +295,6 @@ export function ProfileDetailsEditor({
         onChange={onChange}
         onboarding={onboarding}
       />
-
-      <Card
-        description="These details appear as contact options on your published profile."
-        title="Contact"
-      >
-        <div className="grid min-w-0 gap-4 sm:grid-cols-3">
-          <Field
-            id="profile-email"
-            label="Email"
-            onChange={(event) => onChange("email", event.target.value || undefined)}
-            placeholder="you@example.com"
-            type="email"
-            value={draft.email ?? ""}
-          />
-          <Field
-            id="profile-phone"
-            label="Phone"
-            onChange={(event) => onChange("phone", event.target.value || undefined)}
-            placeholder="+63 917 555 0184"
-            type="tel"
-            value={draft.phone ?? ""}
-          />
-          <Field
-            id="profile-website"
-            label="Website"
-            onChange={(event) => onChange("website", event.target.value || undefined)}
-            placeholder="https://yourwebsite.com"
-            type="url"
-            value={draft.website ?? ""}
-          />
-        </div>
-      </Card>
 
       <Card title="Profile link">
         <Field
