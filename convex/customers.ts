@@ -613,7 +613,7 @@ export const completeSelfServiceOnboarding = mutation({
   args: {
     name: v.string(),
     bio: v.optional(v.string()),
-    website: v.optional(v.string()),
+    website: v.string(),
   },
   returns: v.object({
     customerId: v.id("customers"),
@@ -652,15 +652,37 @@ export const completeSelfServiceOnboarding = mutation({
     const name = args.name.trim();
     if (name.length === 0) throw new Error("A nonblank profile name is required.");
     const bio = args.bio?.trim();
-    const website = args.website?.trim();
+    const website = args.website.trim();
+    try {
+      const url = new URL(website);
+      if (
+        website.length === 0 ||
+        url.protocol !== "https:" ||
+        !url.hostname ||
+        url.username ||
+        url.password
+      )
+        throw new Error();
+    } catch {
+      throw new Error("The website must be a valid HTTPS URL without credentials.");
+    }
     const slug = await allocateProfileSlug(ctx, name);
+    const links = [
+      {
+        id: `${slug}-1`,
+        label: "Website",
+        destination: website,
+        icon: "globe" as const,
+        enabled: true,
+      },
+    ];
     const draft = {
       name,
       slug,
       email,
       ...(bio ? { bio } : {}),
-      ...(website ? { website } : {}),
-      links: [],
+      website,
+      links,
     };
     const [draftError] = validateDraftSafety(draft);
     if (draftError !== undefined) throw new Error(draftError);

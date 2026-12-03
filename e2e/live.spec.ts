@@ -13,13 +13,6 @@ async function extractSetupPath(page: Page) {
   return path;
 }
 
-async function extractPrivateProfileSlug(page: Page) {
-  const text = await page.getByRole("status").innerText();
-  const slug = text.match(/\/([a-z0-9-]+)\.$/)?.[1];
-  if (!slug) throw new Error("Onboarding did not display the private profile URL.");
-  return slug;
-}
-
 test.describe("live Google OAuth journeys", () => {
   test.describe.configure({ mode: "serial" });
 
@@ -52,6 +45,7 @@ test.describe("live Google OAuth journeys", () => {
       const name = page.getByLabel("Display name");
       await expect(name).toBeEnabled();
       await expect(name).not.toHaveValue("");
+      await expect(page.getByLabel("Website (required)")).toBeVisible();
 
       await page.getByRole("button", { name: "Delete pending account" }).click();
       await page.getByRole("button", { name: "Confirm delete account" }).click();
@@ -60,14 +54,12 @@ test.describe("live Google OAuth journeys", () => {
       await signInWithGoogle(page, /\/onboarding$/);
       await expect(page.getByRole("heading", { name: "Choose your display name" })).toBeVisible();
       await page.getByLabel("Display name").fill(liveEnv.profileSlug);
+      await page.getByLabel("Website (required)").fill("https://example.com");
       await page.getByRole("button", { name: "Complete onboarding" }).click();
-      await expect(page.getByRole("status")).toContainText("Your private profile is ready at /");
-      const createdSlug = await extractPrivateProfileSlug(page);
-      customerProfileSlug = createdSlug;
-      await expect(page.getByRole("button", { name: "Continue to your profile" })).toBeVisible();
-      await page.getByRole("button", { name: "Continue to your profile" }).click();
       await expect(page).toHaveURL(/\/app\/profile$/);
       await expect(page.getByRole("heading", { name: "Profile details" })).toBeVisible();
+      const createdSlug = await page.getByLabel("Stable profile slug").inputValue();
+      customerProfileSlug = createdSlug;
 
       const publicContext = await browser.newContext({ baseURL: liveEnv.baseURL });
       try {

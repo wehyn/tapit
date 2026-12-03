@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuthActions, useConvexAuth } from "@convex-dev/auth/react";
 import { useMutation, useQuery } from "convex/react";
@@ -9,7 +9,6 @@ import { api } from "../../../convex/_generated/api";
 import { Brand } from "@/components/layout/Brand";
 import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Field, TextareaField } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { Notice } from "@/components/ui/Notice";
@@ -38,17 +37,9 @@ export function OnboardingForm({ nextPath }: { nextPath?: string }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [slug, setSlug] = useState<string>();
-  const [profileCreatedDialogOpen, setProfileCreatedDialogOpen] = useState(false);
   const initializedName = useRef(false);
   const completingOnboarding = useRef(false);
   const safeNextPath = sanitizeReturnPath(nextPath);
-
-  const closeProfileCreatedDialog = useCallback(() => {
-    setProfileCreatedDialogOpen(false);
-  }, []);
-  const continueToCustomization = useCallback(() => {
-    router.replace(safeNextPath || "/app/profile");
-  }, [router, safeNextPath]);
 
   useEffect(() => {
     if (access !== undefined && !initializedName.current) {
@@ -71,23 +62,21 @@ export function OnboardingForm({ nextPath }: { nextPath?: string }) {
     }
     const bio = details.bio.trim();
     const website = details.website.trim();
-    if (website) {
-      let parsedWebsite: URL;
-      try {
-        parsedWebsite = new URL(website);
-      } catch {
-        setError("Enter a valid HTTPS website address.");
-        return;
-      }
-      if (
-        parsedWebsite.protocol !== "https:" ||
-        !parsedWebsite.hostname ||
-        parsedWebsite.username ||
-        parsedWebsite.password
-      ) {
-        setError("Enter a valid HTTPS website address.");
-        return;
-      }
+    let parsedWebsite: URL;
+    try {
+      parsedWebsite = new URL(website);
+    } catch {
+      setError("Enter a valid HTTPS website address.");
+      return;
+    }
+    if (
+      parsedWebsite.protocol !== "https:" ||
+      !parsedWebsite.hostname ||
+      parsedWebsite.username ||
+      parsedWebsite.password
+    ) {
+      setError("Enter a valid HTTPS website address.");
+      return;
     }
     setSubmitting(true);
     setError("");
@@ -96,11 +85,13 @@ export function OnboardingForm({ nextPath }: { nextPath?: string }) {
       const result = await completeOnboarding({
         name,
         ...(bio ? { bio } : {}),
-        ...(website ? { website } : {}),
+        website,
       });
-      setSlug(result.slug);
-      setProfileCreatedDialogOpen(true);
-      setSubmitting(false);
+      if (safeNextPath?.startsWith("/c/")) {
+        setSlug(result.slug);
+      } else {
+        router.replace("/app/profile");
+      }
     } catch (cause) {
       completingOnboarding.current = false;
       setError(cause instanceof Error ? cause.message : "Onboarding could not be completed.");
@@ -152,7 +143,10 @@ export function OnboardingForm({ nextPath }: { nextPath?: string }) {
     );
   }
 
-  if (access.accountStatus !== "pending" && slug === undefined) {
+  if (
+    access.accountStatus !== "pending" &&
+    !(slug !== undefined && safeNextPath?.startsWith("/c/"))
+  ) {
     return (
       <main className="grid min-h-dvh place-items-center bg-tapit-paper px-4">
         <div className="w-full max-w-md">
@@ -199,17 +193,12 @@ export function OnboardingForm({ nextPath }: { nextPath?: string }) {
               Choose your display name
             </h1>
             <p className="text-sm text-tapit-muted">
-              Display name is required. Bio and website are optional. Your profile starts as a
-              private draft that you can publish when you are ready.
+              Display name and website are required. Add a short bio if you like. Your profile
+              starts as a private draft that you can publish when you are ready.
             </p>
           </div>
           <form className="grid gap-6" onSubmit={complete}>
             {error ? <Notice tone="error">{error}</Notice> : null}
-            {slug && !profileCreatedDialogOpen ? (
-              <Notice tone="success">
-                Profile created. Your private profile is ready at /{slug}.
-              </Notice>
-            ) : null}
             <Field
               id="onboarding-name"
               label="Display name (required)"
@@ -219,6 +208,19 @@ export function OnboardingForm({ nextPath }: { nextPath?: string }) {
               }
               required
               value={details.name}
+            />
+            <Field
+              id="onboarding-website"
+              label="Website (required)"
+              help="Use an HTTPS address, such as https://yourwebsite.com."
+              maxLength={320}
+              onChange={(event) =>
+                setDetails((current) => ({ ...current, website: event.target.value }))
+              }
+              placeholder="https://yourwebsite.com"
+              required
+              type="url"
+              value={details.website}
             />
             <TextareaField
               compact
@@ -232,30 +234,9 @@ export function OnboardingForm({ nextPath }: { nextPath?: string }) {
               placeholder="e.g. Designer helping small teams"
               value={details.bio}
             />
-            <Field
-              id="onboarding-website"
-              label="Website (optional)"
-              help="Use an HTTPS address, such as https://yourwebsite.com."
-              maxLength={320}
-              onChange={(event) =>
-                setDetails((current) => ({ ...current, website: event.target.value }))
-              }
-              placeholder="https://yourwebsite.com"
-              type="url"
-              value={details.website}
-            />
             <Button disabled={submitting || slug !== undefined} type="submit">
-              {submitting
-                ? "Creating your profile"
-                : slug
-                  ? "Profile created"
-                  : "Complete onboarding"}
+              {submitting ? "Creating your profile" : "Complete onboarding"}
             </Button>
-            {slug ? (
-              <Button onClick={continueToCustomization} type="button">
-                Customize your profile
-              </Button>
-            ) : null}
           </form>
           {slug !== undefined ? null : confirmingDelete ? (
             <div className="flex flex-col gap-3 rounded-control bg-tapit-soft-surface p-4">
@@ -303,12 +284,15 @@ export function OnboardingForm({ nextPath }: { nextPath?: string }) {
             </span>
             <div className="flex flex-col items-center gap-1">
               <p className="text-lg font-semibold text-tapit-ink">{previewName}</p>
+              {details.website.trim() ? (
+                <p className="text-sm text-tapit-accent-strong">{details.website.trim()}</p>
+              ) : null}
               {details.bio.trim() ? (
                 <p className="text-sm text-tapit-muted">{details.bio.trim()}</p>
               ) : null}
             </div>
             <Tile className="w-full justify-center text-sm text-tapit-muted" tone="white">
-              Add links after this step
+              Website link
             </Tile>
           </div>
         </div>
@@ -329,19 +313,6 @@ export function OnboardingForm({ nextPath }: { nextPath?: string }) {
           </div>
         </section>
       ) : null}
-      <ConfirmDialog
-        cancelLabel="Continue later"
-        confirmLabel="Customize your profile"
-        description={
-          slug
-            ? `Your profile was created successfully. Your private profile is ready at /${slug}.`
-            : "Your profile was created successfully."
-        }
-        onCancel={closeProfileCreatedDialog}
-        onConfirm={continueToCustomization}
-        open={profileCreatedDialogOpen}
-        title="Profile created"
-      />
     </main>
   );
 }

@@ -69,6 +69,7 @@ describe("production authentication boundaries", () => {
     await expect(
       t.withIdentity(identity(userId)).mutation(api.customers.completeSelfServiceOnboarding, {
         name: "Person",
+        website: "https://person.example",
       }),
     ).rejects.toThrow("verified");
   });

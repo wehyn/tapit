@@ -212,7 +212,10 @@ describe("Demo account reset", () => {
       demoResetInProgress: true,
     });
     await expect(
-      owner.mutation(api.customers.completeSelfServiceOnboarding, { name: "Too Soon" }),
+      owner.mutation(api.customers.completeSelfServiceOnboarding, {
+        name: "Too Soon",
+        website: "https://too-soon.example",
+      }),
     ).rejects.toThrow("Pending customer account required.");
 
     let waitingForUploadCleanup = false;
@@ -328,7 +331,10 @@ describe("Demo account reset", () => {
       isDemo: true,
     });
     await expect(
-      owner.mutation(api.customers.completeSelfServiceOnboarding, { name: "Re-onboarded" }),
+      owner.mutation(api.customers.completeSelfServiceOnboarding, {
+        name: "Re-onboarded",
+        website: "https://re-onboarded.example",
+      }),
     ).resolves.toMatchObject({ customerId: ids.customerId });
   });
 

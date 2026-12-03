@@ -13,6 +13,8 @@ async function loadStore(): Promise<DemoStore> {
 const account = {
   email: "  New.Person@Example.com ",
   name: " New Person ",
+  website: " https://new-person.example ",
+  bio: " New bio ",
   slug: " new-person ",
   passwordHash: "sha256:secret-hash",
 };
@@ -109,7 +111,16 @@ describe("demo self-service signup", () => {
         name: "New Person",
         slug: "new-person",
         email: "new.person@example.com",
-        links: [],
+        bio: "New bio",
+        website: "https://new-person.example",
+        links: [
+          {
+            label: "Website",
+            destination: "https://new-person.example",
+            enabled: true,
+            icon: "globe",
+          },
+        ],
       },
       published: null,
     });
@@ -176,14 +187,24 @@ describe("demo self-service signup", () => {
   });
 
   it("rejects invalid, reserved, blank, and oversized signup values", () => {
+    const before = localStorage.getItem("tapit:demo-state:v1");
     for (const [input, message] of [
       [{ ...account, slug: "not valid" }, "The profile slug is invalid."],
       [{ ...account, slug: "admin" }, "That profile slug is reserved."],
       [{ ...account, name: "   " }, "Enter your display name."],
       [{ ...account, name: "x".repeat(121) }, "Your display name is too long."],
+      [
+        { ...account, website: "http://new-person.example" },
+        "A profile website must be a valid HTTPS URL without credentials.",
+      ],
+      [
+        { ...account, website: "https://user:pass@new-person.example" },
+        "A profile website must be a valid HTTPS URL without credentials.",
+      ],
     ] as const) {
       expect(() => store.createDemoSelfServiceAccount(input)).toThrow(message);
     }
+    expect(localStorage.getItem("tapit:demo-state:v1")).toBe(before);
   });
 
   it("rejects slugs already used by draft or published profiles", () => {

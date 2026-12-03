@@ -60,7 +60,19 @@ describe("local Demo account state", () => {
       demoResetInProgress: undefined,
     });
 
-    store.completeDemoReOnboarding({ name: "Mara Again", slug: "mara-again" });
+    expect(() =>
+      store.completeDemoReOnboarding({
+        name: "Mara Again",
+        website: "http://mara.example",
+        slug: "mara-again",
+      }),
+    ).toThrow("A profile website must be a valid HTTPS URL without credentials.");
+    store.completeDemoReOnboarding({
+      name: "Mara Again",
+      website: " https://mara.example ",
+      bio: " Designer ",
+      slug: "mara-again",
+    });
     result = store.getDemoState();
     expect(result.customers.find((customer) => customer.id === mara.id)).toMatchObject({
       email: mara.email,
@@ -68,9 +80,20 @@ describe("local Demo account state", () => {
       isDemo: true,
       status: "active",
     });
-    expect(result.profiles.find((profile) => profile.ownerId === mara.id)?.draft.name).toBe(
-      "Mara Again",
-    );
+    expect(result.profiles.find((profile) => profile.ownerId === mara.id)?.draft).toMatchObject({
+      name: "Mara Again",
+      slug: "mara-again",
+      website: "https://mara.example",
+      bio: "Designer",
+      links: [
+        {
+          label: "Website",
+          destination: "https://mara.example",
+          enabled: true,
+          icon: "globe",
+        },
+      ],
+    });
   });
 
   it("guards the staged customer to Demo to administrator transitions", async () => {

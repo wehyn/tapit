@@ -92,6 +92,8 @@ function DemoLoginForm({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
+  const [website, setWebsite] = useState("");
+  const [bio, setBio] = useState("");
   const [slug, setSlug] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [errors, setErrors] = useState<Partial<Record<keyof SignupFormValues, string>>>({});
@@ -213,7 +215,7 @@ function DemoLoginForm({
   function signUp(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
-    const result = validateSignupInput({ email, password, confirmation, name, slug });
+    const result = validateSignupInput({ email, password, confirmation, name, website, bio, slug });
     setErrors(result.errors);
     if (!result.payload) return;
     setSubmitting(true);
@@ -222,6 +224,8 @@ function DemoLoginForm({
         await createDemoSelfServiceAccount({
           email: result.payload!.email,
           name: result.payload!.name,
+          website: result.payload!.website,
+          bio: result.payload!.bio,
           slug: result.payload!.slug,
           passwordHash: await hashDemoPassword(result.payload!.password),
         });
@@ -256,9 +260,29 @@ function DemoLoginForm({
             error={errors.name}
           />
           <Field
+            id="signup-website"
+            label="Website"
+            onChange={(e) => setWebsite(e.target.value)}
+            value={website}
+            error={errors.website}
+            help="Add an HTTPS address to start with a website link."
+            placeholder="https://yourwebsite.com"
+            type="url"
+          />
+          <Field
+            id="signup-bio"
+            label="Bio (optional)"
+            onChange={(e) => setBio(e.target.value)}
+            value={bio}
+            error={errors.bio}
+          />
+          <Field
             id="signup-slug"
             label="Profile link"
-            onChange={(e) => setSlug(e.target.value)}
+            onChange={(e) => {
+              setSlug(e.target.value);
+              setErrors((current) => ({ ...current, slug: undefined }));
+            }}
             value={slug}
             error={errors.slug}
             help={
@@ -551,7 +575,10 @@ function LiveLoginForm({
       }
       return;
     }
-    const result = validateSignupInput({ email, password, confirmation, name, slug });
+    const result = validateSignupInput(
+      { email, password, confirmation, name, website: "", bio: "", slug },
+      { requireWebsite: false },
+    );
     setErrors(result.errors);
     if (!result.payload) return;
     setSubmitting(true);

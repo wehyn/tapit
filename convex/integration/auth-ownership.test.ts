@@ -327,13 +327,25 @@ describe("Convex authentication and ownership", () => {
           name: "Details Person",
           bio: "A short introduction",
           website: "https://details.example.com",
-          links: [],
+          links: [
+            {
+              id: `${completed.slug}-1`,
+              label: "Website",
+              destination: "https://details.example.com",
+              icon: "globe",
+              enabled: true,
+            },
+          ],
         },
       });
     });
   });
 
   it.each([
+    "",
+    "   ",
+    "https://",
+    "not a url",
     "http://insecure.example.com",
     "javascript:alert(1)",
     "https://user:password@example.com",
@@ -377,6 +389,7 @@ describe("Convex authentication and ownership", () => {
     await expect(
       t.withIdentity(identity(userId)).mutation(api.customers.completeSelfServiceOnboarding, {
         name: "Unverified",
+        website: "https://unverified.example",
       }),
     ).rejects.toThrow("verified");
   });
@@ -496,6 +509,7 @@ describe("Convex authentication and ownership", () => {
       users.map((userId) =>
         t.withIdentity(identity(userId)).mutation(api.customers.completeSelfServiceOnboarding, {
           name: "Same Display Name",
+          website: "https://same.example",
         }),
       ),
     );
@@ -900,6 +914,7 @@ describe("Convex authentication and ownership", () => {
 
     const completed = await user.mutation(api.customers.completeSelfServiceOnboarding, {
       name: "  Pending Person  ",
+      website: "https://pending.example",
     });
     expect(completed.slug).toBe("pending-person");
     await expect(user.query(api.admin.currentAccess, {})).resolves.toMatchObject({
@@ -917,10 +932,14 @@ describe("Convex authentication and ownership", () => {
     const { userId, user } = await createPendingOnboardingUser(t, "onboarding-retry@example.com");
     const completed = await user.mutation(api.customers.completeSelfServiceOnboarding, {
       name: "Retry Person",
+      website: "https://retry.example",
     });
     for (let retry = 0; retry < 5; retry += 1) {
       await expect(
-        user.mutation(api.customers.completeSelfServiceOnboarding, { name: "Ignored Retry" }),
+        user.mutation(api.customers.completeSelfServiceOnboarding, {
+          name: "Ignored Retry",
+          website: "https://ignored.example",
+        }),
       ).resolves.toEqual(completed);
     }
     await t.run(async (ctx) => {
@@ -932,6 +951,9 @@ describe("Convex authentication and ownership", () => {
         audits.filter((entry) => entry.action === "customer.onboarding_completed"),
       ).toHaveLength(1);
       expect(await ctx.db.get(userId)).not.toBeNull();
+      const profile = await ctx.db.get(completed.profileId);
+      expect(profile?.draft.links).toHaveLength(1);
+      expect(profile?.draft.links[0]).toMatchObject({ label: "Website", enabled: true });
     });
   });
 

@@ -17,6 +17,8 @@ const values = (overrides: Partial<SignupFormValues> = {}): SignupFormValues => 
   password: "password",
   confirmation: "password",
   name: " Ada Lovelace ",
+  website: " https://ada.example ",
+  bio: " Mathematician ",
   slug: " Ada-Lovelace ",
   ...overrides,
 });
@@ -52,12 +54,14 @@ const signupRouteSlugs = [...new Set(staticRootRouteSegments(appDirectory))]
   .sort();
 
 describe("signup contracts", () => {
-  it("normalizes email, name, and slug while excluding confirmation", () => {
+  it("normalizes signup details while excluding confirmation", () => {
     expect(normalizeSignupEmail(" Ada@Example.com ")).toBe("ada@example.com");
     expect(normalizeSignupInput(values())).toEqual({
       email: "ada@example.com",
       password: "password",
       name: "Ada Lovelace",
+      website: "https://ada.example",
+      bio: "Mathematician",
       slug: "ada-lovelace",
     });
   });
@@ -76,6 +80,7 @@ describe("signup contracts", () => {
         password: "short",
         confirmation: "different",
         name: " ",
+        website: " ",
         slug: "bad_slug",
       }),
     );
@@ -85,6 +90,7 @@ describe("signup contracts", () => {
       password: expect.any(String),
       confirmation: expect.any(String),
       name: expect.any(String),
+      website: expect.any(String),
       slug: expect.any(String),
     });
   });
@@ -97,11 +103,22 @@ describe("signup contracts", () => {
           email: "ada@example.com",
           password: "12345678",
           name: "Ada Lovelace",
+          website: "https://ada.example",
+          bio: "Mathematician",
           slug: "ada-lovelace",
         },
       },
     );
   });
+
+  it.each(["", "http://ada.example", "https://user:pass@ada.example", "not a url"])(
+    "requires a credential-free HTTPS website (%j)",
+    (website) => {
+      const result = validateSignupInput(values({ website }));
+      expect(result.payload).toBeNull();
+      expect(result.errors.website).toBeTruthy();
+    },
+  );
 
   it.each(signupRouteSlugs)("reserves the static /%s route from signup slugs", (slug) => {
     expect(validateSignupInput(values({ slug })).errors.slug).toBe(

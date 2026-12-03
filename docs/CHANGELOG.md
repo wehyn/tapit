@@ -1,5 +1,11 @@
 # Change log
 
+## 2026-12-03 — Required onboarding website and immediate profile guide
+
+- New customers must provide a valid website during onboarding. Tapit saves it as the profile website and adds one enabled **Website** link first, so the private draft is ready to publish when the customer chooses.
+- Ordinary onboarding goes directly to profile customization, where the customer navigation guide starts when its targets are ready. Card-return setup keeps its attachment choice ahead of workspace guidance.
+- The publication requirements popup no longer opens automatically on the first editor visit; it remains available after an explicit Publish attempt when requirements are unmet.
+
 ## 2026-11-04 — Admin user details drawer
 
 - Customer rows are compact and selecting a row opens that user's details drawer. The row shows identity, status, role, and card count, and collapses to identity and status on phones. The drawer holds the account details and every action, including View profile, View cards, owner access, role changes, and invitation links. The separate More actions control is gone, and the drawer closes with its Close button, Escape, or the backdrop.

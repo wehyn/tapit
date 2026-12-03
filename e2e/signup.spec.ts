@@ -79,6 +79,20 @@ test("customer signup starts from the public login page", async ({ page }) => {
     page.getByRole("button", { name: "New to Tapit? Create your profile" }),
   ).toBeVisible();
   await expect(page.getByLabel("Display name")).toHaveAttribute("id", "signup-name");
+  await expect(page.getByLabel("Website", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Bio (optional)")).toBeVisible();
+  const signupFieldOrder = await page.evaluate(() => {
+    const displayName = document.querySelector("#signup-name");
+    const website = document.querySelector("#signup-website");
+    const bio = document.querySelector("#signup-bio");
+    if (!displayName || !website || !bio) {
+      throw new Error("Expected Display name, Website, and Bio onboarding inputs.");
+    }
+    return displayName.compareDocumentPosition(website) & Node.DOCUMENT_POSITION_FOLLOWING
+      ? website.compareDocumentPosition(bio) & Node.DOCUMENT_POSITION_FOLLOWING
+      : false;
+  });
+  expect(signupFieldOrder).toBeTruthy();
   await expect(page.getByLabel("Profile link")).toHaveAttribute("id", "signup-slug");
   await expect(page.getByLabel("Email")).toHaveAttribute("id", "signup-email");
   await expect(page.getByLabel("Password", { exact: true })).toHaveAttribute(
@@ -91,6 +105,8 @@ test("customer signup starts from the public login page", async ({ page }) => {
   );
 
   await page.getByLabel("Display name").fill("New Tapit Customer");
+  await page.getByLabel("Website", { exact: true }).fill("https://new-tapit.example.test");
+  await page.getByLabel("Bio (optional)").fill("A new customer bio");
   await page.getByLabel("Profile link").fill("login");
   await page.getByLabel("Email").fill("new-tapit-customer@example.test");
   await page.getByLabel("Password", { exact: true }).fill("tapit-signup");
@@ -105,10 +121,8 @@ test("customer signup starts from the public login page", async ({ page }) => {
   await expect(page).toHaveURL(/\/app\/profile$/);
   const requirementsDialog = page.getByRole("dialog", { name: "Before you publish" });
   const navigationTour = page.getByTestId("navigation-tour-coach-mark");
-  await expect(requirementsDialog).toBeVisible();
-  await expect(navigationTour).toHaveCount(0);
-  await requirementsDialog.getByRole("button", { name: "Maybe later" }).click();
-  await expect(requirementsDialog).toBeHidden();
+  await expect(requirementsDialog).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: /profile created/i })).toHaveCount(0);
   await expect(navigationTour).toBeVisible();
   await expect(navigationTour).toContainText("Step 1 of 5");
   await navigationTour.getByRole("button", { name: "Skip tour", exact: true }).click();
@@ -124,6 +138,20 @@ test("customer signup starts from the public login page", async ({ page }) => {
     customerNavigation.getByRole("link", { name: "Account", exact: true }),
   ).toBeVisible();
   await expect(customerNavigation.getByRole("link", { name: "Help", exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: /^Publish(?: changes)?$/ }).click();
+  await expect(
+    page.getByText("Profile published. Your active card paths now show this version."),
+  ).toBeVisible();
+  await page.goto("/new-tapit-customer");
+  await expect(
+    page.getByRole("list", { name: "Profile links" }).getByRole("link", {
+      name: "Website",
+      exact: true,
+    }),
+  ).toHaveAttribute("href", "https://new-tapit.example.test");
+  await page.goto("/app/profile");
+
   await customerNavigation.getByRole("link", { name: "Cards", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Cards", exact: true })).toBeVisible();
   await expect(page.getByText("You don't have any cards yet.", { exact: true })).toBeVisible();
@@ -148,27 +176,20 @@ test("customer signup starts from the public login page", async ({ page }) => {
       ),
   );
   await expect(requirementsDialog).toHaveCount(0);
-  await page.getByRole("button", { name: /^Publish(?: changes)?$/ }).click();
-  await expect(requirementsDialog).toBeVisible();
-  await requirementsDialog.getByRole("button", { name: "Maybe later" }).click();
-
-  await expect(
-    page.getByText(
-      "Your profile link is ready. Add a Portfolio, TikTok, or contact link, then publish it.",
-    ),
-  ).toBeVisible();
-  await expect(page.getByRole("link", { name: "Add your first link" })).toHaveAttribute(
-    "href",
-    "/app/links",
-  );
   await expect(page.getByLabel("Stable profile slug")).toHaveValue("new-tapit-customer");
   await expect(page.getByLabel("Email", { exact: true })).toHaveValue(
     "new-tapit-customer@example.test",
   );
 
-  await page.getByLabel("Bio or role").fill("A new customer bio");
+  await expect(page.getByLabel("Bio or role")).toHaveValue("A new customer bio");
   await page.getByRole("link", { name: "Links", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Profile links" })).toBeVisible();
+  const generatedLinks = page.locator('[aria-label="Editable profile links"]');
+  await expect(generatedLinks.locator('input[id$="-label"]')).toHaveCount(1);
+  await expect(generatedLinks.locator('input[id$="-label"]').first()).toHaveValue("Website");
+  await expect(generatedLinks.locator('input[id$="-destination"]').first()).toHaveValue(
+    "new-tapit.example.test",
+  );
   await page.getByRole("link", { name: "Profile", exact: true }).click();
   await expect(page.getByLabel("Bio or role")).toHaveValue("A new customer bio");
   await page.getByLabel("Bio or role").fill("A new customer bio with an explicit save");
@@ -177,10 +198,18 @@ test("customer signup starts from the public login page", async ({ page }) => {
     page.getByText("Draft saved. Visitors still see the last published version."),
   ).toBeVisible();
   await page.goto("/new-tapit-customer");
+  await expect(page.getByRole("heading", { name: "New Tapit Customer" })).toBeVisible();
+  await expect(page.getByText("A new customer bio", { exact: true })).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: /Profile not found|This profile is currently unavailable/ }),
-  ).toBeVisible();
-  await expect(page.getByText("A new customer bio")).toHaveCount(0);
+    page.getByText("A new customer bio with an explicit save", { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("list", { name: "Profile links" }).getByRole("link", {
+      name: "Website",
+      exact: true,
+    }),
+  ).toHaveAttribute("href", "https://new-tapit.example.test");
+  await expect(page.getByRole("link", { name: "Portfolio" })).toHaveCount(0);
 
   await page.goto("/app/links");
   await addGuidedSignupLink(page, "Portfolio", "https://portfolio.example.test");
@@ -188,10 +217,11 @@ test("customer signup starts from the public login page", async ({ page }) => {
   const editableLinks = page.locator('[aria-label="Editable profile links"]');
   const labels = editableLinks.locator('input[id$="-label"]');
   const destinations = editableLinks.locator('input[id$="-destination"]');
-  await labels.nth(0).fill("Portfolio");
-  await destinations.nth(0).fill("https://portfolio.example.test");
-  await labels.nth(1).fill("TikTok");
-  await destinations.nth(1).fill("https://www.tiktok.com/@new-customer");
+  await expect(labels).toHaveCount(3);
+  await expect(labels.nth(0)).toHaveValue("Website");
+  await expect(labels.nth(1)).toHaveValue("Portfolio");
+  await expect(labels.nth(2)).toHaveValue("TikTok");
+  await expect(destinations.nth(0)).toHaveValue("new-tapit.example.test");
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page.getByText("Links saved to draft.", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Analytics", exact: true })).toHaveCount(0);
@@ -200,10 +230,11 @@ test("customer signup starts from the public login page", async ({ page }) => {
     page.getByRole("heading", { name: "Claim a card to unlock analytics" }),
   ).toBeVisible();
   await page.goto("/app/links");
-  await expect(labels.nth(0)).toHaveValue("Portfolio");
-  await expect(destinations.nth(1)).toHaveValue("www.tiktok.com/@new-customer");
-  await addGuidedSignupLink(page, "Unsafe", "https://unsafe.example.test");
-  const lastLabel = labels.last();
+  await expect(labels.nth(0)).toHaveValue("Website");
+  await expect(destinations.nth(0)).toHaveValue("new-tapit.example.test");
+  await expect(labels.nth(1)).toHaveValue("Portfolio");
+  await expect(labels.nth(2)).toHaveValue("TikTok");
+  const lastLabel = labels.nth(2);
   const lastDestination = destinations.last();
   await lastLabel.fill("Unsafe");
   await lastDestination.fill("javascript:alert(1)");
@@ -217,6 +248,9 @@ test("customer signup starts from the public login page", async ({ page }) => {
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page.getByText("Links saved to draft.", { exact: true })).toBeVisible();
   await expect(labels).toHaveCount(3);
+  await expect(labels.nth(0)).toHaveValue("Website");
+  await expect(labels.nth(1)).toHaveValue("Portfolio");
+  await expect(labels.nth(2)).toHaveValue("Newsletter");
   await expect(page.getByRole("button", { name: "Add link", exact: true }).first()).toBeDisabled();
   await page.getByRole("button", { name: "Publish" }).click();
   await expect(
@@ -230,14 +264,19 @@ test("customer signup starts from the public login page", async ({ page }) => {
   await expect(page).toHaveURL(/\/login/);
   await page.goto("/new-tapit-customer");
   await expect(page.getByRole("heading", { name: "New Tapit Customer" })).toBeVisible();
-  await expect(page.getByText("A new customer bio")).toBeVisible();
+  await expect(
+    page.getByRole("list", { name: "Profile links" }).getByRole("link", {
+      name: "Website",
+      exact: true,
+    }),
+  ).toHaveAttribute("href", "https://new-tapit.example.test");
+  await expect(
+    page.getByText("A new customer bio with an explicit save", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("A new customer bio", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Portfolio" })).toHaveAttribute(
     "href",
     "https://portfolio.example.test",
-  );
-  await expect(page.getByRole("link", { name: "TikTok" })).toHaveAttribute(
-    "href",
-    "https://www.tiktok.com/@new-customer",
   );
   await expect(page.getByRole("link", { name: "Newsletter" })).toHaveAttribute(
     "href",
