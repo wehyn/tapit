@@ -5,7 +5,7 @@ import sharp from "sharp";
 
 import { expect, test, type Page } from "@playwright/test";
 import { customerRow, openCustomerDetails } from "./support/customer-rows";
-import { signInAsAdmin } from "./support/demo-harness";
+import { expectCustomerProfilePublished, signInAsAdmin } from "./support/demo-harness";
 
 async function signInAsCustomer(page: Page) {
   await page.goto("/login");
@@ -567,7 +567,7 @@ test("administrator publishes only after editing their own draft", async ({ page
   await page.getByRole("button", { name: "Save draft" }).click();
   await page.goto("/app/profile");
   await page.getByRole("button", { name: /^Publish(?: changes)?$/ }).click();
-  await expect(page.getByText(/Profile published/)).toBeVisible();
+  await expectCustomerProfilePublished(page);
   await page.goto("/admin-tapit");
   await expect(page.getByRole("heading", { name: "Admin Personal Profile" })).toBeVisible();
 
@@ -1398,9 +1398,7 @@ test("administrator reassigns a misattached card without replacing it", async ({
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(/\/app\/profile$/);
   await page.getByRole("button", { name: "Publish", exact: true }).click();
-  await expect(
-    page.getByText("Profile published. Your active card paths now show this version."),
-  ).toBeVisible();
+  await expectCustomerProfilePublished(page);
 
   await page.getByRole("button", { name: "Account menu for owner@example.test" }).click();
   await page.getByRole("button", { name: "Sign out", exact: true }).click();

@@ -96,7 +96,10 @@ describe("ProfileDetailsEditor", () => {
     );
 
     expect(screen.getByRole("heading", { name: "Basics" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Contact" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Contact" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("These details appear as contact options on your published profile."),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Profile link" })).toBeInTheDocument();
     expect(screen.getByText("Draft message")).toBeInTheDocument();
     expect(screen.getByText("Onboarding slot")).toBeInTheDocument();

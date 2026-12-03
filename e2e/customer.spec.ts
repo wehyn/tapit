@@ -5,6 +5,7 @@ import sharp from "sharp";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import {
+  expectCustomerProfilePublished,
   resetDemoHarness,
   setDemoMediaUploadControl,
   signInAsAdmin,
@@ -433,21 +434,42 @@ test("profile setup card links open steps to Links and Customize", async ({ page
   await page.reload();
   await page.goto("/app/profile");
 
-  await expect(page.getByText("Finish your profile", { exact: true })).toBeVisible();
-  await expect(page.getByRole("progressbar", { name: "Profile setup progress" })).toHaveAttribute(
-    "aria-valuenow",
-    "3",
-  );
+  await expect(page.getByText("Finish your profile", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("progressbar", { name: "Profile setup progress" })).toHaveCount(0);
+  await expect(page.getByText("Next", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: /Add a photo/ })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: /Add three links/ })).toHaveAttribute(
-    "href",
-    "/app/links",
-  );
-  await expect(page.getByRole("link", { name: /Choose a look/ })).toHaveAttribute(
-    "href",
-    "/app/customize",
-  );
-  await page.getByRole("link", { name: /Choose a look/ }).click();
+  await expect(page.getByRole("link", { name: /Choose a look/ })).toHaveCount(0);
+  const addLinks = page.getByRole("link", { name: /Add three links/ });
+  await expect(addLinks).toHaveAttribute("href", "/app/links");
+  await addLinks.click();
+  await expect(page).toHaveURL(/\/app\/links$/);
+
+  await page.evaluate(() => {
+    const raw = window.localStorage.getItem("tapit:demo-state:v1");
+    if (!raw) throw new Error("Expected saved demo state after opening Links.");
+    const state = JSON.parse(raw);
+    const completeLinks = (profile: {
+      id?: string;
+      draft?: { links?: { enabled: boolean }[] };
+    }) => {
+      if (profile.id !== "profile-mara" || !profile.draft?.links) return profile;
+      return {
+        ...profile,
+        draft: {
+          ...profile.draft,
+          links: profile.draft.links.map((link) => ({ ...link, enabled: true })),
+        },
+      };
+    };
+    state.profiles = state.profiles.map(completeLinks);
+    state.profile = completeLinks(state.profile);
+    window.localStorage.setItem("tapit:demo-state:v1", JSON.stringify(state));
+  });
+  await page.goto("/app/profile");
+  const chooseLook = page.getByRole("link", { name: /Choose a look/ });
+  await expect(page.getByRole("link", { name: /Add three links/ })).toHaveCount(0);
+  await expect(chooseLook).toHaveAttribute("href", "/app/customize");
+  await chooseLook.click();
   await expect(page).toHaveURL(/\/app\/customize$/);
 });
 
@@ -1153,7 +1175,7 @@ test("customer workspace navigation uses Soft Precision surfaces and stays group
   page,
 }) => {
   await signInAsCustomer(page);
-  for (const heading of ["Basics", "Contact", "Profile link"]) {
+  for (const heading of ["Basics", "Profile link"]) {
     await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
   }
   await expect(
@@ -1275,7 +1297,7 @@ test("customer workspace navigation uses Soft Precision surfaces and stays group
 test("refreshed profile editor and preview preserve draft controls", async ({ page }) => {
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await signInAsCustomer(page);
-  for (const heading of ["Basics", "Contact", "Profile link"]) {
+  for (const heading of ["Basics", "Profile link"]) {
     await expect(page.getByRole("heading", { name: heading })).toBeVisible();
   }
   await expect(
@@ -1719,9 +1741,7 @@ test("customer drafts stay private until link and profile publication", async ({
   await expect(page.getByRole("button", { name: "Preset icon for LinkedIn: Email" })).toBeVisible();
   await page.goto("/app/profile");
   await page.getByRole("button", { name: "Publish changes", exact: true }).click();
-  await expect(
-    page.getByText("Profile published. Your active card paths now show this version."),
-  ).toBeVisible();
+  await expectCustomerProfilePublished(page);
   await page.goto("/mara-velasquez");
   await expect(page.getByText("A private draft bio")).toBeVisible();
   await expect(page.getByText("Private note")).toHaveCount(0);
@@ -2029,9 +2049,7 @@ test("customer customization drafts stay private until the profile is published"
 
   await page.goto("/app/profile");
   await page.getByRole("button", { name: "Publish changes" }).click();
-  await expect(
-    page.getByText("Profile published. Your active card paths now show this version."),
-  ).toBeVisible();
+  await expectCustomerProfilePublished(page);
 
   await page.goto("/mara-velasquez");
   const aboutDisclosure = page.locator("summary").filter({ hasText: "About" });
@@ -2078,9 +2096,7 @@ test("preset theme changes stay private until the saved draft is published", asy
 
   await page.goto("/app/profile");
   await page.getByRole("button", { name: "Publish changes" }).click();
-  await expect(
-    page.getByText("Profile published. Your active card paths now show this version."),
-  ).toBeVisible();
+  await expectCustomerProfilePublished(page);
 
   for (const route of ["/mara-velasquez", "/c/mara-card-7f2q"]) {
     await page.goto(route);

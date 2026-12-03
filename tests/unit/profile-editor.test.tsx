@@ -167,7 +167,7 @@ describe("ProfileEditor workspace boundaries", () => {
       renderBranch(branch);
 
       expect(screen.getByRole("heading", { name: "Your profile" })).toBeVisible();
-      for (const heading of ["Basics", "Contact", "Profile link"]) {
+      for (const heading of ["Basics", "Profile link"]) {
         expect(screen.getByRole("heading", { name: heading })).toBeVisible();
       }
       expect(screen.getByRole("heading", { name: "Preview" })).toBeVisible();
@@ -506,6 +506,9 @@ describe("ProfileEditor workspace boundaries", () => {
           expect.objectContaining({ profileId: "live-profile" }),
         );
       }
+      expect(
+        screen.queryByText("Profile published. Your active card paths now show this version."),
+      ).not.toBeInTheDocument();
     },
   );
 

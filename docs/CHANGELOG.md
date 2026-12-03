@@ -1,5 +1,11 @@
 # Change log
 
+## 2026-12-03 — Shorter profile page
+
+- The profile checklist shows only the next unfinished step. Photo, name, and publish stay on this page. Three links and a look still open those tabs.
+- Email, phone, and website sit in Basics with the photo, name, and bio. The separate Contact card is gone.
+- Publishing from Profile no longer leaves the “active card paths” notice on the page. Customize and Links still show it.
+
 ## 2026-12-03 — Required onboarding website and immediate profile guide
 
 - New customers must provide a valid website during onboarding. Tapit saves it as the profile website and adds one enabled **Website** link first, so the private draft is ready to publish when the customer chooses.
