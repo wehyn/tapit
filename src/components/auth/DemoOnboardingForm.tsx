@@ -16,6 +16,8 @@ export function DemoOnboardingForm({ nextPath }: { nextPath?: string }) {
   const state = useDemoState();
   const account = session && state.customers.find((customer) => customer.email === session.email);
   const [name, setName] = useState("");
+  const [website, setWebsite] = useState("");
+  const [bio, setBio] = useState("");
   const [slug, setSlug] = useState("");
   const [error, setError] = useState("");
   const [completed, setCompleted] = useState(false);
@@ -51,7 +53,7 @@ export function DemoOnboardingForm({ nextPath }: { nextPath?: string }) {
           event.preventDefault();
           setError("");
           try {
-            completeDemoReOnboarding({ name, slug });
+            completeDemoReOnboarding({ name, website, bio, slug });
             if (safeNextPath?.startsWith("/c/")) setCompleted(true);
             else router.replace(safeNextPath || "/app/profile");
           } catch (cause) {
@@ -66,6 +68,21 @@ export function DemoOnboardingForm({ nextPath }: { nextPath?: string }) {
           label="Display name"
           value={name}
           onChange={(event) => setName(event.target.value)}
+        />
+        <Field
+          id="demo-onboarding-website"
+          label="Website"
+          required
+          type="url"
+          placeholder="https://yourwebsite.com"
+          value={website}
+          onChange={(event) => setWebsite(event.target.value)}
+        />
+        <Field
+          id="demo-onboarding-bio"
+          label="Bio (optional)"
+          value={bio}
+          onChange={(event) => setBio(event.target.value)}
         />
         <Field
           id="demo-onboarding-slug"

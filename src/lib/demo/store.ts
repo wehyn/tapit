@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 
-import { normalizeSignupEmail, validateSignupEmail } from "../auth/signup";
+import { isValidSignupWebsite, normalizeSignupEmail, validateSignupEmail } from "../auth/signup";
 import { cardTokenFromUrl, normalizeCardUrl } from "../card-url";
 import { isValidReferralFixedPriceCentavos, manilaStartOfDayTimestamp } from "../card-ordering";
 import { normalizeProfileSlug, validateProfileSlug, type AnalyticsSource } from "../domain";
@@ -62,9 +62,16 @@ export type DemoAccessRefresh =
 export type DemoSelfServiceAccountInput = {
   email: string;
   name: string;
+  website: string;
+  bio?: string;
   slug: string;
   passwordHash: string;
 };
+
+function validateRequiredDemoWebsite(website: string): void {
+  if (isValidSignupWebsite(website)) return;
+  throw new Error("A profile website must be a valid HTTPS URL without credentials.");
+}
 
 const serverSnapshot = createDefaultDemoState();
 let state = serverSnapshot;
@@ -1539,11 +1546,15 @@ export function createDemoSelfServiceAccount(input: DemoSelfServiceAccountInput)
 } {
   const email = normalizeSignupEmail(input.email);
   const name = input.name.trim();
+  const website = input.website.trim();
+  const bio = input.bio?.trim() ?? "";
   const slug = normalizeProfileSlug(input.slug);
   const emailError = validateSignupEmail(email);
   if (emailError !== null) throw new Error(emailError);
   if (name.length === 0) throw new Error("Enter your display name.");
   if (name.length > 120) throw new Error("Your display name is too long.");
+  validateRequiredDemoWebsite(website);
+  if (bio.length > 140) throw new Error("Your bio is too long.");
 
   const customerId = crypto.randomUUID();
   const profileId = crypto.randomUUID();
@@ -1568,8 +1579,18 @@ export function createDemoSelfServiceAccount(input: DemoSelfServiceAccountInput)
       draft: {
         name,
         slug,
+        ...(bio ? { bio } : {}),
         email,
-        links: [],
+        website,
+        links: [
+          {
+            id: crypto.randomUUID(),
+            label: "Website",
+            destination: website,
+            enabled: true,
+            icon: "globe",
+          },
+        ],
       },
       published: null,
     };
@@ -1603,7 +1624,12 @@ export function createDemoSelfServiceAccount(input: DemoSelfServiceAccountInput)
   return { customerId, profileId, slug };
 }
 
-export function completeDemoReOnboarding(input: { name: string; slug: string }): void {
+export function completeDemoReOnboarding(input: {
+  name: string;
+  website: string;
+  bio?: string;
+  slug: string;
+}): void {
   const currentSession = getDemoSession();
   if (!currentSession) throw new Error("Sign in to continue onboarding.");
   const state = getDemoState();
@@ -1619,8 +1645,12 @@ export function completeDemoReOnboarding(input: { name: string; slug: string }):
     throw new Error("Pending Demo account required.");
   }
   const name = input.name.trim();
+  const website = input.website.trim();
+  const bio = input.bio?.trim() ?? "";
   const slug = normalizeProfileSlug(input.slug);
   if (!name || name.length > 120) throw new Error("Enter a valid display name.");
+  validateRequiredDemoWebsite(website);
+  if (bio.length > 140) throw new Error("Your bio is too long.");
   const slugError = validateProfileSlug(slug, {
     existingSlugs: getDemoProfiles(state).map((p) => p.draft.slug),
   });
@@ -1640,7 +1670,22 @@ export function completeDemoReOnboarding(input: { name: string; slug: string }):
         ownerId: account.id,
         status: "draft",
         theme: "paper",
-        draft: { name, slug, email: account.email, links: [] },
+        draft: {
+          name,
+          slug,
+          ...(bio ? { bio } : {}),
+          email: account.email,
+          website,
+          links: [
+            {
+              id: crypto.randomUUID(),
+              label: "Website",
+              destination: website,
+              enabled: true,
+              icon: "globe",
+            },
+          ],
+        },
         published: null,
       },
     ],

@@ -33,22 +33,6 @@ export type PublishRequirement =
       actionLabel: "Open Customize";
     };
 
-function hasSeenPublishRequirements(storageKey: string) {
-  try {
-    return window.localStorage.getItem(storageKey) === "shown";
-  } catch {
-    return false;
-  }
-}
-
-function rememberPublishRequirements(storageKey: string) {
-  try {
-    window.localStorage.setItem(storageKey, "shown");
-  } catch {
-    return;
-  }
-}
-
 export type ProfileWorkspaceFrameProps = {
   title: string;
   controls: ReactNode;
@@ -65,7 +49,6 @@ export type ProfileWorkspaceFrameProps = {
   onPublish: () => void;
   publishLabel: string;
   publishRequirements?: readonly PublishRequirement[];
-  firstVisitRequirementKey?: string;
   cropDialog?: ReactNode;
   departureState?: DraftDepartureState;
   onSaveAndContinue?: () => void;
@@ -89,7 +72,6 @@ export function ProfileWorkspaceFrame({
   onPublish,
   publishLabel,
   publishRequirements = [],
-  firstVisitRequirementKey,
   cropDialog,
   departureState,
   onSaveAndContinue,
@@ -98,7 +80,6 @@ export function ProfileWorkspaceFrame({
 }: ProfileWorkspaceFrameProps) {
   const [mobileView, setMobileView] = useState<"edit" | "preview">("edit");
   const [requirementsDialogOpen, setRequirementsDialogOpen] = useState(false);
-  const [resolvedRequirementKey, setResolvedRequirementKey] = useState<string | undefined>();
   const editorRef = useRef<HTMLElement>(null);
   const focusEditorOnDialogCloseRef = useRef(false);
   const isBusy = saveLoading || publishLoading;
@@ -108,8 +89,7 @@ export function ProfileWorkspaceFrame({
   const bottomPadding = shouldShowActions && mobileView === "edit" ? "pb-16 xl:pb-8" : "pb-8";
   const closeRequirementsDialog = useCallback(() => {
     setRequirementsDialogOpen(false);
-    setResolvedRequirementKey(firstVisitRequirementKey);
-  }, [firstVisitRequirementKey]);
+  }, []);
   const handleRequirementAction = useCallback(
     (requirement: PublishRequirement) => {
       focusEditorOnDialogCloseRef.current = requirement.kind !== "customization";
@@ -127,27 +107,6 @@ export function ProfileWorkspaceFrame({
     return () => window.cancelAnimationFrame(focusFrame);
   }, [requirementsDialogOpen]);
 
-  useEffect(() => {
-    if (firstVisitRequirementKey === undefined || publishRequirements.length === 0) {
-      const readyFrame = window.requestAnimationFrame(() => {
-        setResolvedRequirementKey(firstVisitRequirementKey);
-      });
-      return () => window.cancelAnimationFrame(readyFrame);
-    }
-    const storageKey = `tapit:publish-requirements:${firstVisitRequirementKey}`;
-    if (hasSeenPublishRequirements(storageKey)) {
-      const readyFrame = window.requestAnimationFrame(() => {
-        setResolvedRequirementKey(firstVisitRequirementKey);
-      });
-      return () => window.cancelAnimationFrame(readyFrame);
-    }
-    const openFrame = window.requestAnimationFrame(() => {
-      rememberPublishRequirements(storageKey);
-      setRequirementsDialogOpen(true);
-    });
-    return () => window.cancelAnimationFrame(openFrame);
-  }, [firstVisitRequirementKey, publishRequirements.length]);
-
   function handlePublish() {
     if (publishRequirements.length > 0) {
       setRequirementsDialogOpen(true);
@@ -159,13 +118,7 @@ export function ProfileWorkspaceFrame({
   return (
     <div
       className={`mx-auto grid w-full min-w-0 max-w-[1480px] gap-4 pt-4 lg:gap-8 lg:pt-6 xl:grid-cols-[minmax(0,1fr)_380px] xl:gap-x-6 ${bottomPadding}`}
-      data-navigation-tour-ready={
-        firstVisitRequirementKey === undefined ||
-        publishRequirements.length === 0 ||
-        resolvedRequirementKey === firstVisitRequirementKey
-          ? "true"
-          : undefined
-      }
+      data-navigation-tour-ready="true"
     >
       <div className="col-span-full flex flex-wrap items-end justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-2">

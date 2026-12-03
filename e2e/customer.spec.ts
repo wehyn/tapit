@@ -3603,19 +3603,18 @@ test("Demo customer resets linked data and onboards again with the same identity
   await page.goto("/login");
   await page.getByRole("button", { name: "New to Tapit? Create your profile" }).click();
   await page.getByLabel("Display name").fill("Resettable Customer");
+  await page.getByLabel("Website", { exact: true }).fill("https://resettable.example.test");
+  await page.getByLabel("Bio (optional)").fill("This profile data should be removed.");
   await page.getByLabel("Profile link").fill("resettable-customer");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByLabel("Confirm password").fill(password);
   await page.getByRole("button", { name: "Create your profile", exact: true }).click();
   await expect(page).toHaveURL(/\/app\/profile$/);
-  const publishGuidance = page.getByRole("dialog", { name: "Before you publish" });
-  await expect(publishGuidance).toBeVisible();
-  await publishGuidance.getByRole("button", { name: "Maybe later" }).click();
-  await expect(publishGuidance).toBeHidden();
-  await page.getByLabel("Bio or role").fill("This profile data should be removed.");
-  await page.getByRole("button", { name: "Save draft", exact: true }).click();
-  await expect(page.getByText("Draft saved")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Before you publish" })).toHaveCount(0);
+  const initialTour = page.getByTestId("navigation-tour-coach-mark");
+  await expect(initialTour).toBeVisible();
+  await initialTour.getByRole("button", { name: "Skip tour", exact: true }).click();
 
   const originalAccount = await page.evaluate((customerEmail) => {
     const state = JSON.parse(window.localStorage.getItem("tapit:demo-state:v1") ?? "{}");
@@ -3687,6 +3686,8 @@ test("Demo customer resets linked data and onboards again with the same identity
         ).length,
         bio: state.profiles.find((profile: { id: string }) => profile.id === oldProfileId)?.draft
           .bio,
+        website: state.profiles.find((profile: { id: string }) => profile.id === oldProfileId)
+          ?.draft.website,
       };
     },
     { customerEmail: email, oldProfileId: originalAccount.profileId },
@@ -3701,31 +3702,49 @@ test("Demo customer resets linked data and onboards again with the same identity
   });
   expect(cleared.passwordHash).toBeTruthy();
   expect(cleared.bio).toBeUndefined();
+  expect(cleared.website).toBeUndefined();
 
   await page.getByLabel("Display name").fill("Resettable Customer Again");
+  await page.getByLabel("Website", { exact: true }).fill("https://resettable-again.example.test");
+  await page.getByLabel("Bio (optional)").fill("Reset onboarding bio.");
   await page.getByLabel("Profile address").fill("resettable-customer-again");
   await page.getByRole("button", { name: "Complete onboarding" }).click();
   await expect(page).toHaveURL(/\/app\/profile$/);
   await expect(page.getByLabel("Name")).toHaveValue("Resettable Customer Again");
-  await expect(page.getByLabel("Bio or role")).toHaveValue("");
+  await expect(page.getByLabel("Bio or role")).toHaveValue("Reset onboarding bio.");
   const republishGuidance = page.getByRole("dialog", { name: "Before you publish" });
-  if (await republishGuidance.isVisible()) {
-    await republishGuidance.getByRole("button", { name: "Maybe later" }).click();
-  }
+  await expect(republishGuidance).toHaveCount(0);
+  const resetTour = page.getByTestId("navigation-tour-coach-mark");
+  await expect(resetTour).toBeVisible();
+  await resetTour.getByRole("button", { name: "Skip tour", exact: true }).click();
   const completed = await page.evaluate((customerEmail) => {
     const state = JSON.parse(window.localStorage.getItem("tapit:demo-state:v1") ?? "{}");
     const account = state.customers.find(
       (candidate: { email: string }) => candidate.email === customerEmail,
+    );
+    const profile = state.profiles.find(
+      (candidate: { id: string }) => candidate.id === account?.profileId,
     );
     return {
       id: account?.id,
       email: account?.email,
       isDemo: account?.isDemo,
       profileId: account?.profileId,
+      website: profile?.draft?.website,
+      bio: profile?.draft?.bio,
+      links: profile?.draft?.links,
     };
   }, email);
   expect(completed).toMatchObject({ id: originalAccount.id, email, isDemo: true });
   expect(completed.profileId).not.toBe(originalAccount.profileId);
+  expect(completed.website).toBe("https://resettable-again.example.test");
+  expect(completed.bio).toBe("Reset onboarding bio.");
+  expect(completed.links.filter((link: { enabled: boolean }) => link.enabled)).toHaveLength(1);
+  expect(completed.links[0]).toMatchObject({
+    label: "Website",
+    destination: "https://resettable-again.example.test",
+    enabled: true,
+  });
 
   await page.getByRole("button", { name: /^Account menu for / }).click();
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
@@ -3926,16 +3945,19 @@ test("customer manages assigned cards", async ({ page }, testInfo) => {
   await resetDemoHarness(page);
   await page.goto("/login?mode=signup");
   await page.getByLabel("Display name").fill("Empty Cards Customer");
+  await page.getByLabel("Website", { exact: true }).fill("https://empty-cards.example.test");
+  await page.getByLabel("Bio (optional)").fill("Customer created for assigned card coverage.");
   await page.getByLabel("Profile link").fill("empty-cards-customer");
   await page.getByLabel("Email").fill("empty-cards@example.test");
   await page.getByLabel("Password", { exact: true }).fill("empty-cards-password");
   await page.getByLabel("Confirm password").fill("empty-cards-password");
   await page.getByRole("button", { name: "Create your profile", exact: true }).click();
   await expect(page).toHaveURL(/\/app\/profile$/);
-  const welcome = page.getByRole("dialog", { name: "Before you publish" });
-  if (await welcome.isVisible()) await welcome.getByRole("button", { name: "Maybe later" }).click();
+  await expect(page.getByRole("dialog", { name: "Before you publish" })).toHaveCount(0);
+  const signupTour = page.getByTestId("navigation-tour-coach-mark");
+  await expect(signupTour).toBeVisible();
+  await signupTour.getByRole("button", { name: "Skip tour", exact: true }).click();
   await page.goto("/app/card");
-  await page.getByRole("button", { name: "Skip tour", exact: true }).click();
 
   await expect(page.getByRole("heading", { name: "Cards", exact: true })).toBeVisible();
   await expect(page.getByText("You don't have any cards yet.", { exact: true })).toBeVisible();

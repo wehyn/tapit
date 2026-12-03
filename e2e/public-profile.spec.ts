@@ -5,6 +5,14 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { resetDemoHarness, signInAsAdmin, signInAsCustomer } from "./support/demo-harness";
 
+async function skipNavigationTourIfPresent(page: Page) {
+  await expect(page.getByRole("dialog", { name: "Before you publish" })).toHaveCount(0);
+  await expect(page.locator('[data-navigation-tour-ready="true"]')).toBeVisible();
+  const tour = page.getByTestId("navigation-tour-coach-mark");
+  await expect(tour).toBeVisible();
+  await tour.getByRole("button", { name: "Skip tour" }).click();
+}
+
 async function publishWarmStudioProfile(page: Page) {
   await resetDemoHarness(page);
   await signInAsCustomer(page);
@@ -976,7 +984,7 @@ test("a code-proven correction pauses the URL until an administrator corrects it
   await page.getByLabel("Password", { exact: true }).fill("tapit-demo");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(/\/app\/profile$/);
-  await page.getByRole("button", { name: "Maybe later", exact: true }).click();
+  await skipNavigationTourIfPresent(page);
   await page.goto("/c/claimable-card-demo?source=qr&claim=1");
   await expect(page.getByText("Buyer Setup")).toBeVisible();
   await page.getByLabel("Card code").fill("MARA2Q8K");

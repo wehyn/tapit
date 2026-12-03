@@ -69,9 +69,10 @@ Administrators provision customer accounts and physical card records, generate a
 ### 1. Customer starts with Google
 
 1. A visitor continues with Google from the public login page or a card setup page.
-2. A new user completes onboarding with a display name; Tapit creates one customer account and private draft profile with a unique slug.
-3. If the user arrived from a card, Tapit returns them to that card URL after onboarding and then asks whether to attach it.
-4. An existing customer returns to their workspace or card setup without creating a second account.
+2. A new user completes onboarding with a display name, required HTTPS website, and optional bio; Tapit creates one customer account and private draft profile with a unique slug and one enabled **Website** link at the start of its links.
+3. Without a card return path, Tapit sends the customer directly to profile customization and starts the customer navigation guide when its workspace targets are ready. The draft remains private until the customer explicitly publishes it; the website link supplies the link required for publication.
+4. If the user arrived from a card, Tapit returns them to that card URL after onboarding and asks whether to attach it before showing workspace guidance. The guide starts when they reach the workspace, whether they attach or skip.
+5. An existing customer returns to their workspace or card setup without creating a second account.
 
 ### 2. Administrator creates and invites a customer
 
@@ -242,10 +243,10 @@ An administrator can view and edit customer profile content, publish or unpublis
 - **FR-049:** Customers shall be able to copy and share their current public profile URL from the Profile area.
 - **FR-050:** Deleted or unpublished profiles shall not expose unpublished profile information.
 - **FR-051:** A visitor shall be able to begin customer onboarding through Google OAuth, including from a card setup return path.
-- **FR-052:** A new customer shall complete onboarding with a display name and receive one account and private draft profile, without an invitation or published snapshot.
+- **FR-052:** A new customer shall complete onboarding with a display name and valid HTTPS website, with an optional bio, and receive one account and private draft profile without an invitation or published snapshot. The profile shall store the website and include exactly one enabled link labeled **Website** with the same destination at the start of its links.
 - **FR-053:** The system shall derive the signup email and account role from the authenticated server identity and shall never accept a caller-supplied user ID or role for provisioning.
 - **FR-054:** The system shall normalize, validate, reserve, and uniquely enforce profile slugs at creation and on authorized customer or administrator changes. Customers shall not change a slug through profile-save or publish operations.
-- **FR-055:** A self-service customer shall receive a platform-hosted profile URL after onboarding, unavailable to visitors until publication requirements are met. Card setup shall ask about attachment only after the profile and slug exist.
+- **FR-055:** A self-service customer shall receive a platform-hosted profile URL after onboarding, unavailable to visitors until publication. The required enabled Website link shall make the new draft eligible for publication. Ordinary onboarding shall route directly to profile customization and start the customer navigation guide when its targets are ready, without automatically opening publication requirements. Card setup shall ask about attachment only after the profile and slug exist; workspace guidance shall wait until the customer reaches the workspace.
 - **FR-056:** Self-service customers shall be able to use the existing labeled-link editor for portfolio, TikTok, social, contact, booking, and other destinations allowed by FR-014.
 - **FR-057:** Selecting a profile in the administrator Profiles registry shall open a popup on an **Edit profile** tab and provide a separate **Details & slug** tab for the complete profile record, including the overview, draft and published values, image, contact fields, theme, redirect, links and their enabled state, publication state, and available profile timestamps.
 - **FR-058:** Administrators shall be able to change a profile slug from the **Details & slug** tab. The slug change shall be authorized by the server, validated for format and uniqueness, synchronize the current slug in the draft and published profile, and record the actor and before-and-after values in the audit log.
@@ -662,7 +663,7 @@ The MVP is complete in scope when it provides:
 
 - **AC-001:** Given an administrator creates a customer invitation, when Tapit creates it, then the administrator receives a manually shareable link that remains usable until revoked.
 - **AC-002:** Given an invited customer opens the invitation link and continues with Google, when their verified email matches, then Tapit activates the pre-created customer and preserves its profile.
-- **AC-003:** Given a new visitor continues with Google and completes onboarding with a display name, when provisioning succeeds, then Tapit creates one customer account and one private draft profile.
+- **AC-003:** Given a new visitor continues with Google and completes onboarding with a display name and valid HTTPS website, when provisioning succeeds, then Tapit creates one customer account and private draft profile with the submitted website, optional bio, and exactly one enabled **Website** link first with the same destination. The profile is immediately eligible for explicit publication but remains private, and ordinary onboarding routes directly to profile customization where the guide starts once its targets are ready.
 
 ### Profile creation and publication
 
@@ -712,7 +713,7 @@ The MVP is complete in scope when it provides:
 - **AC-032:** Given a visitor uses a supported current iPhone or Android phone on a normal 4G connection, when they open an active card URL, then the profile becomes usable within 2 seconds under the agreed measurement method.
 - **AC-033:** Given the public profile service experiences a temporary failure, when a visitor requests a profile, then Tapit shows the friendly error page rather than an unhandled error.
 - **AC-034:** Given the service is measured over a calendar month after production monitoring is established, when planned maintenance is excluded, then public-profile availability meets the 99.9% target.
-- **AC-035:** Given Google onboarding creates a profile, when the customer opens the workspace, then the current profile URL is shown and the customer is directed to add links before publication.
+- **AC-035:** Given Google onboarding creates a profile, when ordinary onboarding opens the workspace, then the customer lands directly in profile customization, sees the current profile URL, and the navigation guide starts when its targets are ready; the publication requirements popup does not open automatically. The Website link is already enabled, and explicit Publish can publish the private draft. For card-return onboarding, the customer first reaches the card attachment choice and sees the guide only after reaching the workspace.
 - **AC-036:** Given a customer or administrator requests a slug that is invalid, reserved, or already in use, when the slug change is submitted, then Tapit rejects it with an actionable error and preserves the existing profile URL.
 - **AC-037:** Given a newly signed-up customer saves a bio or links without publishing, when a visitor opens the profile URL, then the visitor sees the existing missing/unavailable state and no draft content.
 - **AC-038:** Given a customer adds enabled Portfolio and TikTok HTTPS links and publishes a valid profile, when a signed-out visitor opens the profile URL, then the profile name, bio, and both labeled links are visible without authentication.
@@ -732,7 +733,7 @@ The MVP is complete in scope when it provides:
 - **AC-052:** Given an administrator registers a card, when registration succeeds, then the card remains unassigned and the administrator can generate a package code before assignment.
 - **AC-053:** Given a package code has not been used or invalidated, when time passes or its legacy expiry timestamp is in the past, then it remains valid; a verification challenge expires after 10 minutes and can be used only once.
 - **AC-054:** Given a signed-out recipient opens an eligible card URL, when they continue with Google as an existing or new customer, then Tapit returns them to that exact URL with its original query string.
-- **AC-055:** Given a new customer arrives from a card URL, when profile onboarding completes, then the slug exists before Tapit asks whether to attach the card; an existing customer sees their own profile details before confirmation.
+- **AC-055:** Given a new customer arrives from a card URL, when profile onboarding completes, then the slug and enabled Website link exist before Tapit returns them to the card URL to ask whether to attach the card; the card attachment choice is not interrupted by workspace guidance, which starts after the customer reaches the workspace. An existing customer sees their own profile details before confirmation.
 - **AC-056:** Given a customer verifies a valid package code and confirms their own profile, when attachment succeeds, then the card attaches to that server-derived profile and the code is consumed; a profile with another live card cannot receive a second customer attachment. This guard does not restrict administrator assignment or reassignment.
 - **AC-057:** Given a customer skips card attachment, when they open the same card URL later, then the card and code remain available and setup resumes while the customer remains in the cardless limited-access state.
 - **AC-058:** Given a card URL is resolved, when its record is registered/unassigned, eligible but unclaimed, active and claimed, inactive/replaced, correction-pending, lost, or missing, then the resolver returns setup, claim, the current published profile, neutral unavailable state, or the lost-card finder page without treating the query as ownership proof.

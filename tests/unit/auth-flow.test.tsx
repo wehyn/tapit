@@ -1152,7 +1152,69 @@ describe("pending Google onboarding", () => {
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/c/card-abc?source=qr&claim=1"));
   });
 
-  it("prefills the server-provided name and completes private profile onboarding", async () => {
+  it("preserves the attach or skip choice after card-return onboarding", async () => {
+    useConvexAuth.mockReturnValue({ isAuthenticated: true, isLoading: false });
+    useQuery.mockReturnValue({
+      authenticated: false,
+      accountStatus: "pending",
+      role: null,
+      accountId: "customer_1",
+      profileId: null,
+      onboardingName: "Google Display Name",
+    });
+    mutation.mockResolvedValue({ slug: "google-display-name" });
+    const OnboardingForm = await loadOnboarding();
+    const user = userEvent.setup();
+
+    render(<OnboardingForm nextPath="/c/card-abc?source=qr&claim=1" />);
+    await user.type(screen.getByLabelText("Website (required)"), "https://bio.example.test");
+    expect(screen.getByText("https://bio.example.test")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Complete onboarding" }));
+
+    expect(await screen.findByRole("heading", { name: "Your profile is ready" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Attach this card" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Skip for now" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Skip for now" }));
+    expect(replace).toHaveBeenCalledWith("/app/profile");
+  });
+
+  it("returns to the sanitized card path when the customer chooses Attach", async () => {
+    useConvexAuth.mockReturnValue({ isAuthenticated: true, isLoading: false });
+    useQuery.mockReturnValue({
+      authenticated: false,
+      accountStatus: "pending",
+      role: null,
+      accountId: "customer_1",
+      profileId: null,
+      onboardingName: "Google Display Name",
+    });
+    mutation.mockResolvedValue({ slug: "google-display-name" });
+    const OnboardingForm = await loadOnboarding();
+    const user = userEvent.setup();
+
+    const cardPath = "/c/card-abc?source=qr&claim=1";
+    const { rerender } = render(<OnboardingForm nextPath={cardPath} />);
+    await user.type(screen.getByLabelText("Website (required)"), "https://bio.example.test");
+    await user.click(screen.getByRole("button", { name: "Complete onboarding" }));
+    expect(await screen.findByRole("button", { name: "Attach this card" })).toBeVisible();
+    useQuery.mockReturnValue({
+      authenticated: true,
+      accountStatus: "active",
+      role: "customer",
+      accountId: "customer_1",
+      profileId: "profile_1",
+      onboardingName: "Google Display Name",
+    });
+    rerender(<OnboardingForm nextPath={cardPath} />);
+    expect(screen.getByRole("button", { name: "Attach this card" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Skip for now" })).toBeVisible();
+    expect(replace).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Attach this card" }));
+
+    expect(replace).toHaveBeenCalledWith(cardPath);
+  });
+
+  it("requires a website and routes directly to profile customization", async () => {
     useConvexAuth.mockReturnValue({ isAuthenticated: true, isLoading: false });
     useQuery.mockReturnValue({
       authenticated: false,
@@ -1169,10 +1231,15 @@ describe("pending Google onboarding", () => {
     render(<OnboardingForm />);
 
     const name = screen.getByLabelText(/^Display name/);
+    const website = screen.getByLabelText("Website (required)");
+    const bio = screen.getByLabelText("Bio or role (optional)");
     expect(name).toHaveValue("Google Display Name");
+    expect(name.compareDocumentPosition(website) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(website.compareDocumentPosition(bio) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(website).toBeRequired();
     expect(screen.getByText(/private draft/i)).toBeInTheDocument();
-    await user.type(screen.getByLabelText("Bio or role (optional)"), "A short bio");
-    await user.type(screen.getByLabelText("Website (optional)"), "https://bio.example.test");
+    await user.type(bio, "A short bio");
+    await user.type(website, "https://bio.example.test");
     await user.clear(name);
     await user.type(name, "Updated Name");
     await user.click(screen.getByRole("button", { name: /complete onboarding/i }));
@@ -1182,11 +1249,8 @@ describe("pending Google onboarding", () => {
       bio: "A short bio",
       website: "https://bio.example.test",
     });
-    const successDialog = screen.getByRole("dialog");
-    expect(successDialog).toHaveTextContent("Profile created");
-    expect(successDialog).toHaveTextContent("/google-display-name");
-    await user.click(within(successDialog).getByRole("button", { name: "Customize your profile" }));
-    expect(replace).toHaveBeenCalledWith("/app/profile");
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/app/profile"));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("rejects a non-HTTPS website before submitting onboarding", async () => {
@@ -1204,7 +1268,32 @@ describe("pending Google onboarding", () => {
 
     render(<OnboardingForm />);
 
-    await user.type(screen.getByLabelText("Website (optional)"), "http://unsafe.example.test");
+    await user.type(screen.getByLabelText("Website (required)"), "http://unsafe.example.test");
+    await user.click(screen.getByRole("button", { name: /complete onboarding/i }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent(/valid HTTPS website/i);
+    expect(mutation).not.toHaveBeenCalled();
+  });
+
+  it("rejects credential-bearing HTTPS websites before submitting onboarding", async () => {
+    useConvexAuth.mockReturnValue({ isAuthenticated: true, isLoading: false });
+    useQuery.mockReturnValue({
+      authenticated: false,
+      accountStatus: "pending",
+      role: null,
+      accountId: "customer_1",
+      profileId: null,
+      onboardingName: "Google Display Name",
+    });
+    const OnboardingForm = await loadOnboarding();
+    const user = userEvent.setup();
+
+    render(<OnboardingForm />);
+
+    await user.type(
+      screen.getByLabelText("Website (required)"),
+      "https://person:secret@unsafe.example.test",
+    );
     await user.click(screen.getByRole("button", { name: /complete onboarding/i }));
 
     expect(screen.getByRole("alert")).toHaveTextContent(/valid HTTPS website/i);

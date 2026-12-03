@@ -529,8 +529,9 @@ test("administrator switches between the customer and admin workspaces", async (
   await expect(page).toHaveURL(/\/app\/profile$/);
   await expect(page.getByLabel("Name")).toHaveValue("Tapit Admin");
   await expect(page.getByLabel("Stable profile slug")).toHaveValue("admin-tapit");
-  const requirementsDialog = page.getByRole("dialog", { name: "Before you publish" });
-  await requirementsDialog.getByRole("button", { name: "Maybe later" }).click();
+  await expect(page.getByRole("dialog", { name: "Before you publish" })).toHaveCount(0);
+  await expect(page.locator('[data-navigation-tour-ready="true"]')).toBeVisible();
+  await expect(page.getByTestId("navigation-tour-coach-mark")).toHaveCount(0);
   const profileNavigation = page.getByRole("navigation", { name: "Customer navigation" });
   const customizeLink = profileNavigation.getByRole("link", { name: "Customize", exact: true });
   await expect(customizeLink).toBeVisible();

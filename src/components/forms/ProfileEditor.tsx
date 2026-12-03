@@ -748,9 +748,6 @@ function DemoProfileEditor({
       onRequirementAction={onRequirementAction}
       onPublish={publish}
       publishRequirements={publishRequirements}
-      firstVisitRequirementKey={
-        view === "profile" && needsLinkOnboarding(draft, profile.published) ? profile.id : undefined
-      }
       onSave={() => void saveFromButton()}
       preview={preview}
       profileUrl={`/${draft.slug}`}
@@ -1502,11 +1499,6 @@ function LiveProfileEditorContent({
       onRequirementAction={onRequirementAction}
       onPublish={publish}
       publishRequirements={publishRequirements}
-      firstVisitRequirementKey={
-        view === "profile" && needsLinkOnboarding(currentDraft, publishedForValidation)
-          ? liveProfile._id
-          : undefined
-      }
       onSave={() => void saveFromButton()}
       preview={preview}
       profileUrl={`/${currentDraft.slug}`}
