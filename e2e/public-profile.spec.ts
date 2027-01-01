@@ -25,7 +25,7 @@ async function publishWarmStudioProfile(page: Page) {
   const warmStudio = page.getByRole("radio", { name: "Warm Studio" });
   await warmStudio.locator("xpath=..").click();
   await expect(warmStudio).toBeChecked();
-  await page.getByText("Fine tune", { exact: true }).click();
+  await page.getByRole("tab", { name: "Style" }).click();
   const editorial = page.getByRole("radio", { name: "Editorial" });
   await editorial.locator("xpath=..").click();
   await expect(editorial).toBeChecked();
@@ -87,7 +87,7 @@ async function prepareLegacyProfile(page: Page) {
 async function prepareLegacyNightProfile(page: Page) {
   await prepareLegacyProfile(page);
   await page.goto("/app/customize");
-  const night = page.getByRole("radio", { name: "Night" });
+  const night = page.getByRole("radio", { name: "Night", exact: true });
   await night.check();
   await expect(night).toBeChecked();
 }
@@ -98,7 +98,8 @@ async function readPublicProfileSnapshot(page: Page) {
       element?.textContent?.replace(/\s+/g, " ").trim() ?? null;
     const links = (selector: string) =>
       Array.from(main.querySelectorAll<HTMLAnchorElement>(selector)).map((link) => ({
-        label: text(link),
+        // Contact icons carry their name as a label instead of visible text.
+        label: link.getAttribute("aria-label") ?? text(link),
         href: link.getAttribute("href"),
       }));
     const details = main.querySelector("details");
@@ -456,36 +457,19 @@ test("desktop public profile routes match the preview with the prototype avatar 
 
   const previewProfile = page.getByTestId("profile-preview-device").locator(".tapit-profile-entry");
   await expect(previewProfile.getByRole("heading", { name: "Mara Velasquez" })).toBeVisible();
-  const {
-    avatar: previewAvatar,
-    heroContent: previewHeroContent,
-    panel: previewPanel,
-    ...previewPresentation
-  } = await readProfilePresentation(previewProfile);
-  expect(previewAvatar).toMatchObject({ width: "80px", height: "80px" });
-  expect(previewHeroContent).toBeNull();
-  expect(previewPanel).toMatchObject({
-    backgroundColor: "rgb(255, 255, 255)",
-    borderRadius: "20px",
+  const previewPresentation = await readProfilePresentation(previewProfile);
+  expect(previewPresentation).toMatchObject({
+    avatar: { width: "104px", height: "104px" },
+    heroContent: { paddingTop: "0px", paddingBottom: "16px" },
+    panel: { backgroundColor: "rgba(0, 0, 0, 0)", borderRadius: "0px" },
+    link: { backgroundColor: "rgb(255, 255, 255)" },
   });
 
   for (const path of ["/mara-velasquez", "/c/mara-card-7f2q"]) {
     await page.goto(path);
     const profile = page.locator("main.tapit-profile-entry");
     await expect(profile.getByRole("heading", { name: "Mara Velasquez" })).toBeVisible();
-    const {
-      avatar: publicAvatar,
-      heroContent: publicHeroContent,
-      panel: publicPanel,
-      ...publicPresentation
-    } = await readProfilePresentation(profile);
-    expect(publicAvatar).toMatchObject({ width: "104px", height: "104px" });
-    expect(publicHeroContent).toMatchObject({ paddingTop: "0px", paddingBottom: "16px" });
-    expect(publicPanel).toMatchObject({
-      backgroundColor: "rgba(0, 0, 0, 0)",
-      borderRadius: "0px",
-    });
-    expect(publicPresentation).toEqual(previewPresentation);
+    expect(await readProfilePresentation(profile)).toEqual(previewPresentation);
   }
 });
 
@@ -547,12 +531,10 @@ test("legacy Paper theme uses Soft Precision by default on preview and slug rout
 
   const previewFrame = page.getByTestId("profile-preview-frame");
   const previewCanvas = previewFrame.locator("xpath=..");
-  const previewPanel = page
-    .getByTestId("profile-preview-device")
-    .locator(".tapit-profile-entry > div > section");
+  const previewLink = previewFrame.getByRole("link", { name: "LinkedIn" });
   await expect(page.getByRole("radio", { name: "Soft Precision (Paper)" })).toBeChecked();
   await expect(previewCanvas).toHaveCSS("background-color", "rgb(244, 246, 250)");
-  await expect(previewPanel).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(previewLink).toHaveCSS("background-color", "rgb(255, 255, 255)");
   await page.screenshot({
     path: "test-results/soft-precision-site/profile-preview-default-paper.png",
     fullPage: true,
@@ -562,9 +544,9 @@ test("legacy Paper theme uses Soft Precision by default on preview and slug rout
   await page.goto("/mara-velasquez");
   const slugProfile = page.locator("main.tapit-profile-entry");
   await expect(slugProfile).toHaveCSS("background-color", "rgb(244, 246, 250)");
-  await expect(slugProfile.locator(":scope > div > section")).toHaveCSS(
+  await expect(slugProfile.getByRole("link", { name: "LinkedIn" })).toHaveCSS(
     "background-color",
-    "rgba(0, 0, 0, 0)",
+    "rgb(255, 255, 255)",
   );
   await page.screenshot({
     path: "test-results/soft-precision-site/slug-profile-default-paper.png",
@@ -578,12 +560,10 @@ test("legacy customer typography and selected theme remain intact after publishi
   await prepareLegacyNightProfile(page);
   const previewFrame = page.getByTestId("profile-preview-frame");
   const previewCanvas = previewFrame.locator("xpath=..");
-  const previewProfilePanel = page
-    .getByTestId("profile-preview-device")
-    .locator(".tapit-profile-entry > div > section");
+  const previewLink = previewFrame.getByRole("link", { name: "LinkedIn" });
   const preview = previewFrame.getByRole("heading", { name: "Mara Velasquez" });
   await expect(previewCanvas).toHaveCSS("background-color", "rgb(23, 33, 31)");
-  await expect(previewProfilePanel).toHaveCSS("background-color", "rgb(34, 48, 43)");
+  await expect(previewLink).toHaveCSS("background-color", "rgb(34, 48, 43)");
   await expect(preview).toHaveCSS("font-family", /ui-sans-serif/);
   const previewFontFamily = await preview.evaluate(
     (heading) => getComputedStyle(heading).fontFamily,
@@ -600,6 +580,11 @@ test("legacy customer typography and selected theme remain intact after publishi
   const directHeading = page.getByRole("heading", { name: "Mara Velasquez" });
   await expect(directHeading).toHaveCSS("font-family", /ui-sans-serif/);
   await expect(directHeading).toHaveCSS("font-size", previewFontSize);
+  await expect(directHeading).toHaveCSS("color", "rgb(242, 246, 241)");
+  await expect(page.getByRole("link", { name: "LinkedIn" })).toHaveCSS(
+    "background-color",
+    "rgb(34, 48, 43)",
+  );
   await expect(page.getByText("Legacy profile migration test.")).toBeVisible();
   await expect(page.getByText("Brand systems for independent teams.")).toHaveCount(0);
   await expect(page.locator("main img").first()).toHaveCSS(

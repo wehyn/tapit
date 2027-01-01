@@ -72,13 +72,26 @@ async function selectWarmStudio(page: Page) {
   await expect(preset).toBeChecked();
 }
 
-async function openFineTune(page: Page) {
-  const fineTune = page.getByText("Fine tune", { exact: true });
-  const disclosure = page.locator("details").filter({ has: fineTune });
-  if ((await disclosure.getAttribute("open")) === null) {
-    await disclosure.locator("summary").click();
-  }
-  await expect(disclosure).toHaveAttribute("open", "");
+async function openCustomizeTab(page: Page, name: "Theme" | "Style" | "Layout") {
+  const tab = page.getByRole("tab", { name, exact: true });
+  await tab.click();
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tabpanel", { name, exact: true })).toBeVisible();
+}
+
+function coralAccent(page: Page) {
+  return page.getByRole("button", { name: "Coral accent color", exact: true });
+}
+
+async function selectCoralAccent(page: Page) {
+  await coralAccent(page).click();
+  await expect(coralAccent(page)).toHaveAttribute("aria-pressed", "true");
+}
+
+function slideshowSection(page: Page) {
+  return page
+    .getByRole("tabpanel", { name: "Layout", exact: true })
+    .locator('[data-media-section="slideshow"]');
 }
 
 async function prepareLegacyMaraProfile(page: Page) {
@@ -537,7 +550,7 @@ test("sidebar navigation can save a repaired media draft or continue after repai
   await signInAsCustomer(page);
   await page.goto("/app/customize");
   await selectWarmStudio(page);
-  await page.getByRole("tab", { name: "Media" }).click();
+  await openCustomizeTab(page, "Layout");
   await page
     .getByLabel("Upload background image")
     .setInputFiles("tests/fixtures/profile-images/opaque-landscape.png");
@@ -584,7 +597,7 @@ test("slideshow validation blocks publish and navigation, then focuses the slide
   await signInAsCustomer(page);
   await page.goto("/app/customize");
   await selectWarmStudio(page);
-  await page.getByRole("tab", { name: "Slideshow" }).click();
+  await openCustomizeTab(page, "Layout");
   await page
     .getByLabel("Upload slideshow images")
     .setInputFiles("tests/fixtures/profile-images/opaque-landscape.png");
@@ -613,13 +626,13 @@ test("slideshow validation blocks publish and navigation, then focuses the slide
   await expect(openCustomize).toHaveAttribute("href", "/app/customize?section=slideshow");
   await openCustomize.click();
 
-  const slideshowTab = page.getByRole("tab", { name: "Slideshow" });
-  const slideshowPanel = page.getByRole("tabpanel", { name: "Slideshow", exact: true });
+  const layoutTab = page.getByRole("tab", { name: "Layout", exact: true });
+  const layoutPanel = page.getByRole("tabpanel", { name: "Layout", exact: true });
   await expect(requirementsDialog).toBeHidden();
   await expect(page).toHaveURL(/\/app\/customize(?:\?section=slideshow)?$/);
-  await expect(slideshowTab).toHaveAttribute("aria-selected", "true");
-  await expect(slideshowPanel).toBeFocused();
-  await expect(slideshowPanel.getByText(validationMessage, { exact: true })).toBeVisible();
+  await expect(layoutTab).toHaveAttribute("aria-selected", "true");
+  await expect(slideshowSection(page)).toBeFocused();
+  await expect(layoutPanel.getByText(validationMessage, { exact: true })).toBeVisible();
 
   const linksNavigation = page
     .getByRole("navigation", { name: "Customer navigation" })
@@ -628,9 +641,9 @@ test("slideshow validation blocks publish and navigation, then focuses the slide
   const saveAndContinue = page.getByRole("button", { name: "Save and continue to Links" });
   await expect(saveAndContinue).toBeVisible();
   await expect(page).toHaveURL(/\/app\/customize(?:\?section=slideshow)?$/);
-  await expect(slideshowTab).toHaveAttribute("aria-selected", "true");
-  await expect(slideshowPanel).toBeFocused();
-  await expect(slideshowPanel.getByText(validationMessage, { exact: true })).toBeVisible();
+  await expect(layoutTab).toHaveAttribute("aria-selected", "true");
+  await expect(slideshowSection(page)).toBeFocused();
+  await expect(layoutPanel.getByText(validationMessage, { exact: true })).toBeVisible();
 
   await description.fill("Accessible slideshow detail");
   await page.getByRole("button", { name: "Save draft", exact: true }).click();
@@ -682,12 +695,12 @@ test("profile navigation recovery mounts and focuses the slideshow repair", asyn
   await expect(page.getByRole("button", { name: "Save and continue to Links" })).toBeVisible();
   await expect(page).toHaveURL(/\/app\/profile$/);
 
-  const slideshowTab = page.getByRole("tab", { name: "Slideshow" });
-  const slideshowPanel = page.getByRole("tabpanel", { name: "Slideshow", exact: true });
-  await expect(slideshowTab).toHaveAttribute("aria-selected", "true");
-  await expect(slideshowPanel).toBeFocused();
+  const layoutTab = page.getByRole("tab", { name: "Layout", exact: true });
+  const layoutPanel = page.getByRole("tabpanel", { name: "Layout", exact: true });
+  await expect(layoutTab).toHaveAttribute("aria-selected", "true");
+  await expect(slideshowSection(page)).toBeFocused();
   await expect(
-    slideshowPanel.getByText("Slideshow image 1 description must be at most 160 characters.", {
+    layoutPanel.getByText("Slideshow image 1 description must be at most 160 characters.", {
       exact: true,
     }),
   ).toBeVisible();
@@ -785,8 +798,7 @@ test("customer workspace switches between editing and preview on mobile without 
     if (route === "/app/profile") {
       await page.getByLabel("Bio or role").fill("Draft survives preview switching");
     } else if (route === "/app/customize") {
-      await openFineTune(page);
-      await page.getByRole("radio", { name: "Coral", exact: true }).check();
+      await selectCoralAccent(page);
     } else {
       await page.getByRole("textbox", { name: "Label for Portfolio" }).fill("Portfolio draft");
     }
@@ -800,7 +812,7 @@ test("customer workspace switches between editing and preview on mobile without 
     if (route === "/app/profile")
       await expect(page.getByLabel("Bio or role")).toHaveValue("Draft survives preview switching");
     else if (route === "/app/customize")
-      await expect(page.getByRole("radio", { name: "Coral", exact: true })).toBeChecked();
+      await expect(coralAccent(page)).toHaveAttribute("aria-pressed", "true");
     else if (route === "/app/links")
       await expect(page.getByRole("textbox", { name: "Label for Portfolio draft" })).toHaveValue(
         "Portfolio draft",
@@ -811,8 +823,7 @@ test("customer workspace switches between editing and preview on mobile without 
     if (route === "/app/profile")
       await expect(page.getByLabel("Bio or role")).toHaveValue("Draft survives preview switching");
     else if (route === "/app/customize") {
-      await openFineTune(page);
-      await expect(page.getByRole("radio", { name: "Coral", exact: true })).toBeChecked();
+      await expect(coralAccent(page)).toHaveAttribute("aria-pressed", "true");
     } else if (route === "/app/links")
       await expect(page.getByRole("textbox", { name: "Label for Portfolio draft" })).toHaveValue(
         "Portfolio draft",
@@ -857,8 +868,7 @@ test("profile draft actions only appear when a draft needs action", async ({ pag
       await page.getByLabel("Bio or role").fill("Draft action bar test");
     } else {
       await selectWarmStudio(page);
-      await openFineTune(page);
-      await page.getByRole("radio", { name: "Coral", exact: true }).check();
+      await selectCoralAccent(page);
     }
 
     await expect(actions).toBeVisible();
@@ -893,12 +903,18 @@ test("customize keeps the private draft preview clear of the fixed action toolba
     await page.setViewportSize(viewport);
     await page.goto("/app/customize");
     await selectWarmStudio(page);
-    await openFineTune(page);
-    await page.getByRole("radio", { name: "Coral", exact: true }).check();
+    await selectCoralAccent(page);
 
     const previewHeading = page.getByRole("heading", { name: "Preview", exact: true });
     if (viewport.width < 1280) {
       await expect(previewHeading).toBeHidden();
+      const [compactPreviewBox, editActionsBox] = await Promise.all([
+        page.getByTestId("profile-preview-frame").boundingBox(),
+        page.getByRole("region", { name: "Draft actions", exact: true }).boundingBox(),
+      ]);
+      expect(compactPreviewBox).not.toBeNull();
+      expect(editActionsBox).not.toBeNull();
+      expect(overlaps(compactPreviewBox!, editActionsBox!)).toBe(false);
       await expect(page.getByRole("button", { name: "Preview", exact: true })).toBeVisible();
       await page.getByRole("button", { name: "Preview", exact: true }).click();
     }
@@ -1079,30 +1095,32 @@ test("customer analytics groups events into fixed selected-range periods", async
   await expect(page.getByText("Link clicks", { exact: true }).locator("..")).toContainText("7");
 });
 
-test("customization category tabs and fine-tuning controls stay clear on mobile", async ({
-  page,
-}) => {
+test("customization tabs and style controls stay clear on mobile", async ({ page }) => {
   await resetDemoHarness(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await signInAsCustomer(page);
   await page.goto("/app/customize");
   await expect(page.getByRole("radio", { name: "Warm Studio", exact: true })).toBeVisible();
-  const fineTune = page.getByText("Fine tune", { exact: true });
-  await expect(fineTune).toBeVisible();
-  const fineTuneDisclosure = page.locator("details").filter({ has: fineTune });
-  await expect(fineTuneDisclosure).not.toHaveAttribute("open", "");
-  await fineTuneDisclosure.locator("summary").click();
-  await expect(fineTuneDisclosure).toHaveAttribute("open", "");
-  await expect(page.getByRole("radio", { name: "Coral", exact: true })).toBeVisible();
-  await expect(page.getByRole("radio", { name: "Editorial", exact: true })).toBeVisible();
-  await expect(page.getByRole("radio", { name: "Outlined", exact: true })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Overview" })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Identity" })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Media" })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Layout" })).toBeVisible();
-  await page.getByRole("tab", { name: "Identity" }).focus();
+  await expect(page.getByText("Fine tune", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("tab")).toHaveText(["Theme", "Style", "Layout"]);
+  await expect(coralAccent(page)).toBeVisible();
+  const preview = page.getByTestId("profile-preview-frame");
+  await expect(preview).toBeInViewport();
+
+  await page.getByRole("tab", { name: "Theme", exact: true }).focus();
   await page.keyboard.press("ArrowRight");
-  await expect(page.getByRole("tab", { name: "Media" })).toBeFocused();
+  await expect(page.getByRole("tab", { name: "Style", exact: true })).toBeFocused();
+  await expect(page.getByRole("radio", { name: "Editorial", exact: true })).toBeVisible();
+  const textOnly = page.getByRole("radio", { name: "Text only", exact: true });
+  await expect(textOnly).toBeVisible();
+  await textOnly.check();
+  await expect(textOnly).toBeChecked();
+  await expect(preview).toBeInViewport();
+
+  await page.getByRole("tab", { name: "Style", exact: true }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("tab", { name: "Layout", exact: true })).toBeFocused();
+  await expect(page.getByRole("radio", { name: "Centered", exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
@@ -1314,13 +1332,18 @@ test("refreshed profile editor and preview preserve draft controls", async ({ pa
         .evaluate((heading) => getComputedStyle(heading).fontFamily),
     )
     .toMatch(/system-ui|sans-serif|Arial/i);
-  await expect(page.getByLabel("Website", { exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Website", exact: true })).toBeVisible();
   await expect(page.getByText("Public URL", { exact: true })).toHaveCount(0);
   const frame = page.getByTestId("profile-preview-frame");
   const previewDevice = page.getByTestId("profile-preview-device");
   await expect(previewDevice).toBeVisible();
-  await expect(frame).toHaveCSS("max-width", "390px");
-  await expect(page.getByRole("button", { name: "desktop", exact: true })).toHaveCount(0);
+  const previewViewport = page.getByTestId("profile-preview-viewport");
+  await expect(previewViewport).toHaveCSS("width", "360px");
+  await page.getByRole("button", { name: "Desktop", exact: true }).click();
+  await expect(previewViewport).toHaveCSS("width", "1120px");
+  await expect(previewDevice).toBeVisible();
+  await page.getByRole("button", { name: "Phone", exact: true }).click();
+  await expect(previewViewport).toHaveCSS("width", "360px");
   await expect(previewDevice).toBeVisible();
   await page.getByRole("button", { name: "Copy URL" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Copied" })).toHaveCount(1);
@@ -1328,8 +1351,8 @@ test("refreshed profile editor and preview preserve draft controls", async ({ pa
   await expect(page.getByLabel("Stable profile slug")).toBeDisabled();
   await page.getByLabel("Name", { exact: true }).fill("Mara Studio");
   await page.getByLabel("Bio or role").fill("Brand design for independent teams");
-  await page.getByLabel("Email", { exact: true }).fill("studio@example.test");
-  await page.getByLabel("Phone", { exact: true }).fill("+63 917 555 0184");
+  await page.getByRole("textbox", { name: "Email", exact: true }).fill("studio@example.test");
+  await page.getByRole("textbox", { name: "Phone", exact: true }).fill("+63 917 555 0184");
   await expect(frame).toContainText("Mara Studio");
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(
@@ -1756,7 +1779,7 @@ test("customer can switch profile presets while preserving customization and med
 
   const softPrecision = page.getByRole("radio", { name: "Soft Precision (Paper)" });
   const moss = page.getByRole("radio", { name: "Moss" });
-  const night = page.getByRole("radio", { name: "Night" });
+  const night = page.getByRole("radio", { name: "Night", exact: true });
   const warmStudio = page.getByRole("radio", { name: "Warm Studio" });
   const previewCanvas = page.getByTestId("profile-preview-frame").locator("xpath=..");
   await expect(softPrecision).toBeVisible();
@@ -1768,14 +1791,14 @@ test("customer can switch profile presets while preserving customization and med
 
   await warmStudio.check();
   await expect(previewCanvas).toHaveCSS("background-color", "rgb(251, 246, 239)");
-  await page.getByRole("tab", { name: "Media" }).click();
+  await openCustomizeTab(page, "Layout");
   await page
     .getByLabel("Upload background image")
     .setInputFiles("tests/fixtures/profile-images/opaque-landscape.png");
   await page.getByLabel("Background image description").fill("Warm studio backdrop");
-  await page.getByRole("tab", { name: "Overview" }).click();
-  await openFineTune(page);
+  await openCustomizeTab(page, "Style");
   await page.getByRole("radio", { name: "Editorial" }).check();
+  await openCustomizeTab(page, "Theme");
 
   await softPrecision.click();
   await expect(softPrecision).toBeChecked();
@@ -1786,11 +1809,11 @@ test("customer can switch profile presets while preserving customization and med
       .getByRole("region", { name: "Profile hero" })
       .getByRole("heading", { name: "Mara Velasquez" }),
   ).toBeVisible();
-  await openFineTune(page);
+  await openCustomizeTab(page, "Style");
   await expect(page.getByRole("radio", { name: "Editorial" })).toBeChecked();
-  await page.getByRole("tab", { name: "Media" }).click();
+  await openCustomizeTab(page, "Layout");
   await expect(page.getByLabel("Background image description")).toHaveValue("Warm studio backdrop");
-  await page.getByRole("tab", { name: "Overview" }).click();
+  await openCustomizeTab(page, "Theme");
 
   await page.getByRole("button", { name: "Save draft", exact: true }).click();
   await expect(page.getByText(/Draft saved/)).toBeVisible();
@@ -1802,10 +1825,10 @@ test("customer can switch profile presets while preserving customization and med
   await page.goto("/app/customize");
   await warmStudio.check();
   await expect(previewCanvas).toHaveCSS("background-color", "rgb(251, 246, 239)");
-  await page.getByRole("tab", { name: "Media" }).click();
+  await openCustomizeTab(page, "Layout");
   await expect(page.getByLabel("Background image description")).toHaveValue("Warm studio backdrop");
 
-  await page.getByRole("tab", { name: "Overview" }).click();
+  await openCustomizeTab(page, "Theme");
   await moss.click();
   await expect(moss).toBeChecked();
   await expect(previewCanvas).toHaveCSS("background-color", "rgb(232, 241, 235)");
@@ -1862,7 +1885,6 @@ test("customer can customize, save, and publish a custom profile palette", async
   const custom = page.getByRole("radio", { name: "Custom" });
   await expect(custom).toBeVisible();
   await custom.check();
-  await openFineTune(page);
   await expect(
     page.getByText("The custom profile accent color does not meet contrast requirements."),
   ).toHaveCount(0);
@@ -1942,7 +1964,6 @@ test("customer can customize, save, and publish a custom profile palette", async
   await page.getByRole("button", { name: "Save draft", exact: true }).click();
   await expect(page.getByText(/Draft saved/)).toBeVisible();
   await page.goto("/app/customize");
-  await openFineTune(page);
   await expect(custom).toBeChecked();
   await expect(background).toHaveValue("#fef2e8");
   await expect(accent).toHaveValue("#8d3b2f");
@@ -1952,7 +1973,7 @@ test("customer can customize, save, and publish a custom profile palette", async
   await expect(
     page.getByText("The custom profile accent color does not meet contrast requirements."),
   ).toBeVisible();
-  await page.getByRole("tab", { name: "Media" }).click();
+  await openCustomizeTab(page, "Layout");
   await publishChanges.click();
   const requirementsDialog = page.getByRole("dialog", { name: "Before you publish" });
   await expect(requirementsDialog).toBeVisible();
@@ -1978,8 +1999,8 @@ test("customer can customize, save, and publish a custom profile palette", async
   await publishChanges.click();
   await expect(requirementsDialog).toBeVisible();
   await requirementsDialog.getByRole("link", { name: "Open Customize" }).click();
-  await expect(page).toHaveURL(/\/app\/customize\?section=overview$/);
-  await expect(page.getByRole("tab", { name: "Overview" })).toHaveAttribute(
+  await expect(page).toHaveURL(/\/app\/customize\?section=theme$/);
+  await expect(page.getByRole("tab", { name: "Theme", exact: true })).toHaveAttribute(
     "aria-selected",
     "true",
   );
@@ -1987,7 +2008,6 @@ test("customer can customize, save, and publish a custom profile palette", async
   await page.getByRole("radio", { name: "Moss" }).check();
   await expect(publishChanges).toBeEnabled();
   await page.getByRole("radio", { name: "Custom" }).check();
-  await openFineTune(page);
   await expect(background).toHaveValue("#fef2e8");
   await expect(accent).toHaveValue("#ffffff");
   await expect(
@@ -2027,7 +2047,7 @@ test("customer customization drafts stay private until the profile is published"
   const warmStudio = page.getByRole("radio", { name: "Warm Studio" });
   await warmStudio.locator("xpath=..").click();
   await expect(warmStudio).toBeChecked();
-  await openFineTune(page);
+  await openCustomizeTab(page, "Style");
   const editorial = page.getByRole("radio", { name: "Editorial" });
   await editorial.locator("xpath=..").click();
   await expect(editorial).toBeChecked();
@@ -2138,7 +2158,7 @@ test("customer can configure bounded profile media and publish an edge-to-edge p
   await page.goto("/app/customize");
   await selectWarmStudio(page);
 
-  await page.getByRole("tab", { name: "Media" }).click();
+  await openCustomizeTab(page, "Layout");
   await page
     .getByLabel("Upload background image")
     .setInputFiles("tests/fixtures/profile-images/opaque-landscape.png");
@@ -2147,7 +2167,6 @@ test("customer can configure bounded profile media and publish an edge-to-edge p
   await page.getByLabel("Crop horizontal position: 50%").fill("30");
   await page.getByLabel("Crop vertical position: 50%").fill("65");
 
-  await page.getByRole("tab", { name: "Slideshow" }).click();
   const slideshowInput = page.getByLabel("Upload slideshow images");
   await slideshowInput.setInputFiles("tests/fixtures/profile-images/opaque-landscape.png");
   await page.getByLabel("Slideshow image 1 description").fill("Studio detail one");
@@ -2283,7 +2302,7 @@ test("customer can remove a saved background from the media header", async ({ pa
   await signInAsCustomer(page);
   await page.goto("/app/customize");
   await selectWarmStudio(page);
-  await page.getByRole("tab", { name: "Media" }).click();
+  await openCustomizeTab(page, "Layout");
   await page
     .getByLabel("Upload background image")
     .setInputFiles("tests/fixtures/profile-images/opaque-landscape.png");
@@ -2299,17 +2318,19 @@ test("customer can remove a saved background from the media header", async ({ pa
   await expect(page.getByText("Studio backdrop", { exact: true })).toHaveCount(1);
 
   await page.goto("/app/customize");
-  await page.getByRole("tab", { name: "Media" }).click();
+  await openCustomizeTab(page, "Layout");
   const backgroundSection = page
     .getByRole("heading", { name: "Background image" })
     .locator("..")
     .locator("..");
   await expect(backgroundSection.getByRole("button", { name: "Remove background" })).toBeVisible();
+  const previewDescription = page
+    .getByTestId("profile-preview-device")
+    .getByText("Studio backdrop", { exact: true });
+  await expect(previewDescription).toHaveCount(1);
   await backgroundSection.getByRole("button", { name: "Remove background" }).click();
   await expect(page.getByRole("button", { name: "Upload background", exact: true })).toBeVisible();
-  await expect(
-    page.getByTestId("profile-preview-device").getByRole("region", { name: "Profile hero" }),
-  ).toHaveCount(0);
+  await expect(previewDescription).toHaveCount(0);
   await page.getByRole("button", { name: "Save draft", exact: true }).click();
 
   await page.getByRole("button", { name: "Publish changes" }).click();
@@ -2327,7 +2348,7 @@ test("slideshow saves without descriptions and its arrows navigate in preview an
   await resetDemoHarness(page);
   await signInAsCustomer(page);
   await page.goto("/app/customize");
-  await page.getByRole("tab", { name: "Slideshow" }).click();
+  await openCustomizeTab(page, "Layout");
   const upload = page.getByLabel("Upload slideshow images");
   await upload.setInputFiles("tests/fixtures/profile-images/opaque-landscape.png");
   await expect(page.getByText("1 of 5 images")).toBeVisible();
@@ -2388,7 +2409,7 @@ async function openSlideshowEditor(page: Page) {
   await resetDemoHarness(page);
   await signInAsCustomer(page);
   await page.goto("/app/customize");
-  await page.getByRole("tab", { name: "Slideshow" }).click();
+  await openCustomizeTab(page, "Layout");
 }
 
 test("@dev-controls slideshow preview shows queued and unsaved slides without losing editor state", async ({
@@ -2409,6 +2430,8 @@ test("@dev-controls slideshow preview shows queued and unsaved slides without lo
   await expect(dialog).toBeVisible();
   let slideshow = dialog.getByRole("region", { name: "Profile slideshow" });
   await expect(slideshow.getByRole("img", { name: "opaque-landscape.png" })).toBeVisible();
+  // The finished upload makes the editor taller, which can move the page behind the dialog.
+  await expect(page.getByText("Uploading", { exact: true })).toHaveCount(0, { timeout: 10_000 });
   const backgroundScrollY = await page.evaluate(() => window.scrollY);
   await page.mouse.move(1, 1);
   await page.mouse.wheel(0, 500);
@@ -2679,27 +2702,34 @@ test("@dev-controls slideshow upload errors are announced on the labelled slides
     page.getByRole("alert").filter({ hasText: "The media upload failed. Try again." }),
   ).toBeVisible();
 
-  const slideshowTab = page.getByRole("tab", { name: "Slideshow" });
-  const mediaTab = page.getByRole("tab", { name: "Media" });
-  await expect(slideshowTab).toHaveAccessibleDescription("Needs attention");
+  const layoutTab = page.getByRole("tab", { name: "Layout", exact: true });
+  await expect(layoutTab).toHaveAccessibleDescription("Needs attention");
 
-  const slideshowPanel = page.getByRole("tabpanel", { name: "Slideshow" });
-  await expect(slideshowPanel).toBeVisible();
-  const slideshowTabId = await slideshowTab.getAttribute("id");
-  if (!slideshowTabId) throw new Error("The Slideshow tab is missing its accessible id.");
-  await expect(slideshowTab).toHaveAttribute(
+  const layoutPanel = page.getByRole("tabpanel", { name: "Layout", exact: true });
+  await expect(layoutPanel).toBeVisible();
+  const layoutTabId = await layoutTab.getAttribute("id");
+  if (!layoutTabId) throw new Error("The Layout tab is missing its accessible id.");
+  await expect(layoutTab).toHaveAttribute(
     "aria-controls",
-    (await slideshowPanel.getAttribute("id")) ?? "",
+    (await layoutPanel.getAttribute("id")) ?? "",
   );
-  await expect(slideshowPanel).toHaveAttribute("aria-labelledby", slideshowTabId);
+  await expect(layoutPanel).toHaveAttribute("aria-labelledby", layoutTabId);
+  await expect(
+    layoutPanel.getByRole("alert").filter({ hasText: "The media upload failed. Try again." }),
+  ).toBeVisible();
 
-  await mediaTab.click();
-  await expect(mediaTab).not.toHaveAccessibleDescription(/Needs attention/);
-  const mediaPanel = page.getByRole("tabpanel", { name: "Media" });
-  await expect(mediaPanel).toBeVisible();
-  const mediaTabId = await mediaTab.getAttribute("id");
-  if (!mediaTabId) throw new Error("The Media tab is missing its accessible id.");
-  await expect(mediaPanel).toHaveAttribute("aria-labelledby", mediaTabId);
+  for (const name of ["Theme", "Style"] as const) {
+    await openCustomizeTab(page, name);
+    const tab = page.getByRole("tab", { name, exact: true });
+    await expect(tab).not.toHaveAccessibleDescription(/Needs attention/);
+    const tabId = await tab.getAttribute("id");
+    if (!tabId) throw new Error(`The ${name} tab is missing its accessible id.`);
+    await expect(page.getByRole("tabpanel", { name, exact: true })).toHaveAttribute(
+      "aria-labelledby",
+      tabId,
+    );
+    await expect(layoutTab).toHaveAccessibleDescription("Needs attention");
+  }
 });
 
 test("@dev-controls slideshow upload queue resumes after removing a failed item", async ({
@@ -2857,7 +2887,7 @@ test("five distinct demo slideshow images fit local storage and keep public cont
   await resetDemoHarness(page);
   await signInAsCustomer(page);
   await page.goto("/app/customize");
-  await page.getByRole("tab", { name: "Slideshow" }).click();
+  await openCustomizeTab(page, "Layout");
 
   for (let index = 0; index < 5; index += 1) {
     await page.evaluate(async (slideIndex) => {
@@ -2897,7 +2927,7 @@ test("five distinct demo slideshow images fit local storage and keep public cont
   );
   expect(savedLength).toBeLessThan(2_000_000);
   await page.reload();
-  await page.getByRole("tab", { name: "Slideshow" }).click();
+  await openCustomizeTab(page, "Layout");
   await expect(page.getByText("5 of 5 images")).toBeVisible();
   await expect(page.getByLabel("Upload slideshow images")).toBeDisabled();
 
@@ -2949,7 +2979,7 @@ test("five distinct demo slideshow images fit local storage and keep public cont
 
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/app/customize");
-  await page.getByRole("tab", { name: "Slideshow" }).click();
+  await openCustomizeTab(page, "Layout");
   await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
   await page.getByLabel("Autoplay slideshow while visible").uncheck();
   await page.getByRole("button", { name: "Save draft", exact: true }).click();
@@ -3003,7 +3033,7 @@ test("legacy over-limit slideshow stays intact until explicitly trimmed and publ
   });
   await page.reload();
   await page.goto("/app/customize");
-  await page.getByRole("tab", { name: "Slideshow" }).click();
+  await openCustomizeTab(page, "Layout");
 
   for (let index = 1; index <= 6; index += 1) {
     await expect(page.getByLabel(`Slideshow image ${index} description`)).toHaveValue(
@@ -3069,12 +3099,12 @@ test("customize mobile profile preview keeps its hero full-width and identity fr
   await signInAsCustomer(page);
   await page.goto("/app/customize");
   await page.getByRole("radio", { name: "Warm Studio" }).check();
-  await page.getByRole("tab", { name: "Media" }).click();
+  await openCustomizeTab(page, "Layout");
   await page
     .getByLabel("Upload background image")
     .setInputFiles("tests/fixtures/profile-images/opaque-landscape.png");
   await page.getByLabel("Background image description").fill("Profile preview backdrop");
-  await page.getByRole("tab", { name: "Overview" }).click();
+  await openCustomizeTab(page, "Theme");
 
   const profileSurface = page.getByTestId("profile-preview-device");
   const hero = profileSurface.getByRole("region", { name: "Profile hero" });
@@ -3112,13 +3142,13 @@ test("customize preview uses a neutral web viewport for short and long profiles"
   await page.goto("/app/customize");
 
   await page.getByRole("radio", { name: "Warm Studio" }).check();
-  await page.getByRole("tab", { name: "Media" }).click();
+  await openCustomizeTab(page, "Layout");
   await page
     .getByLabel("Upload background image")
     .setInputFiles("public/images/tapit-hero-atmosphere.png");
   await page.getByLabel("Background image description").fill("Atmospheric Tapit profile cover.");
   await page.getByLabel(/^Hero height:/).fill("234");
-  await page.getByRole("tab", { name: "Overview" }).click();
+  await openCustomizeTab(page, "Theme");
 
   const frame = page.getByTestId("profile-preview-frame");
   const previewCanvas = frame.locator("xpath=..");
@@ -3240,7 +3270,7 @@ test("high-entropy demo media is reduced below the storage limit", async ({ page
   await signInAsCustomer(page);
   await page.goto("/app/customize");
   await selectWarmStudio(page);
-  await page.getByRole("tab", { name: "Media" }).click();
+  await openCustomizeTab(page, "Layout");
 
   await page.evaluate(async () => {
     const input = document.querySelector<HTMLInputElement>(
@@ -3295,7 +3325,7 @@ test("background descriptions default to the filename and remain required for sa
   await signInAsCustomer(page);
   await page.goto("/app/customize");
   await selectWarmStudio(page);
-  await page.getByRole("tab", { name: "Media" }).click();
+  await openCustomizeTab(page, "Layout");
   await page
     .getByLabel("Upload background image")
     .setInputFiles("tests/fixtures/profile-images/opaque-landscape.png");
@@ -3341,7 +3371,7 @@ test("@dev-controls pending media uploads keep profile actions guarded", async (
   await setDemoMediaUploadControl(page, { delayMs: 5000 });
   await page.goto("/app/customize");
   await selectWarmStudio(page);
-  await page.getByRole("tab", { name: "Media" }).click();
+  await openCustomizeTab(page, "Layout");
   await page
     .getByLabel("Upload background image")
     .setInputFiles("tests/fixtures/profile-images/opaque-landscape.png");
@@ -3365,7 +3395,7 @@ test("@dev-controls failed media uploads can be retried without losing the local
   await setDemoMediaUploadControl(page, { fail: true });
   await page.goto("/app/customize");
   await selectWarmStudio(page);
-  await page.getByRole("tab", { name: "Media" }).click();
+  await openCustomizeTab(page, "Layout");
   await page
     .getByLabel("Upload background image")
     .setInputFiles("tests/fixtures/profile-images/opaque-landscape.png");
@@ -3398,13 +3428,21 @@ test("compact contact actions keep labels accessible and publish their selected 
   await signInAsCustomer(page);
   await page.goto("/app/customize");
   await selectWarmStudio(page);
-  await page.getByRole("tab", { name: "Layout" }).click();
+  await openCustomizeTab(page, "Style");
 
   const previewContacts = page
     .getByTestId("profile-preview-frame")
     .getByRole("navigation", { name: "Contact actions" });
   const contactLabels = ["Email", "Phone", "Website"];
-  await expect(page.getByRole("radio", { name: "Icon + label", exact: true })).toBeChecked();
+  await expect(
+    page.getByRole("radio", { name: "Icons · soft squares", exact: true }),
+  ).toBeChecked();
+  for (const label of contactLabels) {
+    const link = previewContacts.getByRole("link", { name: label, exact: true });
+    await expect(link).toHaveText("");
+    await expect(link).toHaveClass(/rounded-control/);
+  }
+  await page.getByRole("radio", { name: "Icon + label", exact: true }).check();
   for (const label of contactLabels) {
     await expect(previewContacts.getByRole("link", { name: label, exact: true })).toContainText(
       label,
@@ -3434,7 +3472,7 @@ test("compact contact actions keep labels accessible and publish their selected 
   }
 
   await page.goto("/app/customize");
-  await page.getByRole("tab", { name: "Layout" }).click();
+  await openCustomizeTab(page, "Style");
   await page.getByRole("radio", { name: "Icons · soft squares", exact: true }).check();
   for (const label of contactLabels) {
     const link = previewContacts.getByRole("link", { name: label, exact: true });

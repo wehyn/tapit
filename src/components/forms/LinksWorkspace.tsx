@@ -531,7 +531,7 @@ export function LinksWorkspace({
           ) : null}
         </section>
         <section
-          className={`h-fit xl:sticky xl:top-6 ${mobileView === "preview" ? "block" : "hidden xl:block"}`}
+          className={`h-fit w-full min-w-0 xl:sticky xl:top-6 ${mobileView === "preview" ? "block" : "hidden xl:block"}`}
           aria-label="Live profile preview"
           id="workspace-preview"
         >

@@ -1,7 +1,11 @@
 import { authTables } from "@convex-dev/auth/server";
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
-import { profileCustomizationValidator, profileMediaPersistedValidator } from "./validators";
+import {
+  profileCustomizationValidator,
+  profileMediaPersistedValidator,
+  profileThemeValidator,
+} from "./validators";
 
 const profileLink = v.object({
   id: v.string(),
@@ -10,13 +14,6 @@ const profileLink = v.object({
   enabled: v.boolean(),
   icon: v.optional(v.string()),
 });
-
-const profileTheme = v.union(
-  v.literal("paper"),
-  v.literal("moss"),
-  v.literal("night"),
-  v.literal("custom"),
-);
 
 const profileRedirect = v.object({
   enabled: v.boolean(),
@@ -32,7 +29,7 @@ const profileContent = v.object({
   email: v.optional(v.string()),
   phone: v.optional(v.string()),
   website: v.optional(v.string()),
-  theme: v.optional(profileTheme),
+  theme: v.optional(profileThemeValidator),
   customization: v.optional(profileCustomizationValidator),
   media: v.optional(profileMediaPersistedValidator),
   redirect: v.optional(profileRedirect),
@@ -48,7 +45,7 @@ const publishedProfile = v.object({
   email: v.optional(v.string()),
   phone: v.optional(v.string()),
   website: v.optional(v.string()),
-  theme: v.optional(profileTheme),
+  theme: v.optional(profileThemeValidator),
   customization: v.optional(profileCustomizationValidator),
   media: v.optional(profileMediaPersistedValidator),
   redirect: v.optional(profileRedirect),

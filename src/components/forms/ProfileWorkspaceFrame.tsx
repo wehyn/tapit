@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 
 import type { PublicProfileProjection } from "@/lib/domain";
 import type { ProfileCustomizationCategory } from "@/lib/profile-workspace";
@@ -6,8 +13,21 @@ import { Button, ButtonLink } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Notice } from "@/components/ui/Notice";
 import { Segmented } from "@/components/ui/Segmented";
-import { WorkspacePreview } from "@/components/workspace/WorkspacePreview";
+import { WorkspacePreview, type PreviewDevice } from "@/components/workspace/WorkspacePreview";
 import { useDraftSaveLink, type DraftDepartureState } from "@/components/layout/DraftSaveContext";
+
+const SIDE_BY_SIDE_QUERY = "(min-width: 1280px)";
+
+function subscribeToSideBySide(onChange: () => void) {
+  if (typeof window.matchMedia !== "function") return () => {};
+  const query = window.matchMedia(SIDE_BY_SIDE_QUERY);
+  query.addEventListener?.("change", onChange);
+  return () => query.removeEventListener?.("change", onChange);
+}
+
+function getSideBySide() {
+  return typeof window.matchMedia !== "function" || window.matchMedia(SIDE_BY_SIDE_QUERY).matches;
+}
 
 export type PublishRequirement =
   | {
@@ -54,6 +74,8 @@ export type ProfileWorkspaceFrameProps = {
   onSaveAndContinue?: () => void;
   onStayHere?: () => void;
   onRequirementAction?: (requirement: PublishRequirement) => void;
+  /** Keeps a short preview above the controls on screens too narrow for two columns. */
+  keepPreviewVisible?: boolean;
 };
 
 export function ProfileWorkspaceFrame({
@@ -77,13 +99,17 @@ export function ProfileWorkspaceFrame({
   onSaveAndContinue,
   onStayHere,
   onRequirementAction,
+  keepPreviewVisible = false,
 }: ProfileWorkspaceFrameProps) {
+  const sideBySide = useSyncExternalStore(subscribeToSideBySide, getSideBySide, () => true);
+  const [previewDevice, setPreviewDevice] = useState<PreviewDevice>("phone");
   const [mobileView, setMobileView] = useState<"edit" | "preview">("edit");
   const [requirementsDialogOpen, setRequirementsDialogOpen] = useState(false);
   const editorRef = useRef<HTMLElement>(null);
   const focusEditorOnDialogCloseRef = useRef(false);
   const isBusy = saveLoading || publishLoading;
   const shouldShowActions = hasDraftChanges || isBusy;
+  const compactPreview = keepPreviewVisible && !sideBySide && mobileView === "edit";
   const actionBarVisibility = mobileView === "preview" ? "hidden xl:block" : "";
   // Below xl the draft actions are fixed to the bottom, so the editor needs room to scroll past them.
   const bottomPadding = shouldShowActions && mobileView === "edit" ? "pb-16 xl:pb-8" : "pb-8";
@@ -117,10 +143,11 @@ export function ProfileWorkspaceFrame({
 
   return (
     <div
-      className={`mx-auto grid w-full min-w-0 max-w-[1480px] gap-4 pt-4 lg:gap-8 lg:pt-6 xl:grid-cols-[minmax(0,1fr)_380px] xl:gap-x-6 ${bottomPadding}`}
+      // Below xl this is a flex column so the compact preview can stay in view for the whole editor.
+      className={`mx-auto flex w-full min-w-0 max-w-[1480px] flex-col gap-4 pt-4 lg:gap-8 lg:pt-6 xl:grid xl:grid-rows-[auto_minmax(0,1fr)] xl:gap-x-6 ${previewDevice === "desktop" ? "xl:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]" : "xl:grid-cols-[minmax(0,1fr)_380px]"} ${bottomPadding}`}
       data-navigation-tour-ready="true"
     >
-      <div className="col-span-full flex flex-wrap items-end justify-between gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-2">
           <h1 className="tapit-display text-xl font-semibold text-tapit-ink">{title}</h1>
         </div>
@@ -146,7 +173,7 @@ export function ProfileWorkspaceFrame({
             >
               <section
                 aria-label="Draft actions"
-                className="mx-auto flex max-w-md flex-wrap gap-2"
+                className="mx-auto flex max-w-md flex-wrap gap-2 xl:min-w-72"
                 role="region"
               >
                 <Button
@@ -176,7 +203,7 @@ export function ProfileWorkspaceFrame({
       </div>
       <section
         aria-label={`${title} editor`}
-        className={`min-w-0 gap-4 self-start ${mobileView === "edit" ? "grid" : "hidden xl:grid"}`}
+        className={`w-full min-w-0 gap-4 self-start xl:col-start-1 ${compactPreview ? "order-2" : ""} ${mobileView === "edit" ? "grid" : "hidden xl:grid"}`}
         ref={editorRef}
         tabIndex={-1}
       >
@@ -197,11 +224,14 @@ export function ProfileWorkspaceFrame({
         {controls}
       </section>
       <div
-        className={`h-fit min-w-0 scroll-mt-24 xl:sticky xl:top-20 ${mobileView === "preview" ? "" : "hidden xl:block"}`}
+        className={`h-fit min-w-0 scroll-mt-24 xl:sticky xl:top-20 xl:col-start-2 xl:row-span-2 xl:row-start-1 ${compactPreview ? "sticky top-2 z-10 order-1" : mobileView === "preview" ? "" : "hidden xl:block"}`}
         id="workspace-preview"
       >
         {preview ? (
           <WorkspacePreview
+            compact={compactPreview}
+            device={previewDevice}
+            onDeviceChange={setPreviewDevice}
             preview={preview}
             profileUrl={profileUrl}
             showProfileUrl={hasPublishedProfile}

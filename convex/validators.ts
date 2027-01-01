@@ -32,16 +32,6 @@ const MAX_LINK_LABEL_LENGTH = 120;
 const MAX_DESTINATION_LENGTH = 2048;
 const WEBSITE_ERROR = "A profile website must be a valid HTTPS URL without credentials.";
 
-function hasBackgroundMedia(value: unknown): boolean {
-  return (
-    value !== null &&
-    typeof value === "object" &&
-    !Array.isArray(value) &&
-    "background" in value &&
-    (value as { background?: unknown }).background !== undefined
-  );
-}
-
 export const linkIconValidator = v.union(
   v.literal("link"),
   v.literal("mail"),
@@ -60,12 +50,19 @@ export const linkValidator = v.object({
   icon: v.optional(v.string()),
 });
 
-export const profileThemeValidator = v.union(
+const profileThemeLiterals = [
   v.literal("paper"),
   v.literal("moss"),
+  v.literal("lagoon"),
+  v.literal("sandstone"),
+  v.literal("blush"),
   v.literal("night"),
+  v.literal("midnight"),
+  v.literal("obsidian"),
   v.literal("custom"),
-);
+] as const;
+
+export const profileThemeValidator = v.union(...profileThemeLiterals);
 
 const profileCustomizationSectionValidator = v.union(
   v.object({ kind: v.literal("about"), body: v.string() }),
@@ -94,13 +91,7 @@ const profileIdentityColorsValidator = v.object({
 });
 
 export const profileCustomizationValidator = v.object({
-  preset: v.union(
-    v.literal("paper"),
-    v.literal("moss"),
-    v.literal("night"),
-    v.literal("warm-studio"),
-    v.literal("custom"),
-  ),
+  preset: v.union(...profileThemeLiterals, v.literal("warm-studio")),
   accent: v.union(v.literal("coral"), v.literal("jade"), v.literal("ink")),
   typeScale: v.union(v.literal("compact"), v.literal("comfortable"), v.literal("editorial")),
   linkTreatment: v.union(v.literal("filled"), v.literal("outlined")),
@@ -120,6 +111,30 @@ export const profileCustomizationValidator = v.object({
     }),
   ),
   identityColors: v.optional(profileIdentityColorsValidator),
+  accentColor: v.optional(v.string()),
+  fontPairing: v.optional(
+    v.union(
+      v.literal("sans"),
+      v.literal("serif-heading"),
+      v.literal("serif"),
+      v.literal("mono-heading"),
+    ),
+  ),
+  linkStyle: v.optional(
+    v.union(
+      v.literal("card"),
+      v.literal("tint"),
+      v.literal("solid"),
+      v.literal("outline"),
+      v.literal("plain"),
+    ),
+  ),
+  cornerStyle: v.optional(v.union(v.literal("sharp"), v.literal("soft"), v.literal("round"))),
+  bannerStyle: v.optional(
+    v.union(v.literal("tiles"), v.literal("gradient"), v.literal("solid"), v.literal("none")),
+  ),
+  avatarShape: v.optional(v.union(v.literal("circle"), v.literal("rounded"), v.literal("square"))),
+  headerAlign: v.optional(v.union(v.literal("center"), v.literal("left"))),
   featuredLinkId: v.optional(v.string()),
   section: v.optional(profileCustomizationSectionValidator),
 });
@@ -343,7 +358,6 @@ export function validateDraftSafety(content: {
     ...validateProfileCustomization(
       content.customization as Parameters<typeof validateProfileCustomization>[0],
       {
-        allowWhite: hasBackgroundMedia(content.media) || content.theme === "night",
         activeTheme: content.theme,
       },
     ),

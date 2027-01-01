@@ -91,19 +91,14 @@ export function PreviewScreen({
           it.
         </p>
       </div>
-      <div className="grid items-start gap-4 lg:grid-cols-2">
-        <section className="flex flex-col gap-4 rounded-card bg-tapit-surface p-6 shadow-card">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+        <section className="flex min-w-0 flex-col gap-4 rounded-card bg-tapit-surface p-6 shadow-card">
           <Chip tone="warn">Not published</Chip>
           <p className="rounded-control bg-tapit-soft-surface p-3 text-sm text-tapit-muted">
             <Icon name="shield" size={17} /> {host}/
             <strong className="text-tapit-ink">{values.slug}</strong>
           </p>
-          <WorkspacePreview
-            preview={profile}
-            profileLayout="slug"
-            profileUrl={`/${profile.slug}`}
-            theme="paper"
-          />
+          <WorkspacePreview preview={profile} profileUrl={`/${profile.slug}`} theme="paper" />
         </section>
         <div className="flex flex-col gap-3">
           {sections.map(({ title, step, lines }) => (

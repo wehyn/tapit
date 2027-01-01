@@ -16,7 +16,10 @@ export type { CardStatus, DeletionStatus, ProfileStatus };
 import {
   defaultProfileLayoutOrder,
   defaultProfileCustomizationForTheme,
+  isReadyMadeProfileTheme,
   normalizeProfileCustomization,
+  PROFILE_STYLE_FIELDS,
+  type ProfileAppearanceTheme,
   type ProfileCustomization,
   type ProfileCustomizationValidationOptions,
   validateProfileCustomization,
@@ -33,7 +36,7 @@ import {
 
 export type Role = "customer" | "admin";
 export type AnalyticsSource = "nfc" | "qr" | "direct" | "unknown";
-export type ProfileTheme = "paper" | "moss" | "night" | "custom";
+export type ProfileTheme = ProfileAppearanceTheme;
 export type PublicationIssueKind = "profile" | "links" | "customization" | "media";
 export type PublicationIssue = { kind: PublicationIssueKind; message: string };
 
@@ -170,8 +173,7 @@ export function validateLimitedProfileContent(content: {
   if (content.links.length > MAX_LIMITED_PROFILE_LINKS)
     errors.push(`A profile cannot contain more than ${MAX_LIMITED_PROFILE_LINKS} links.`);
   const theme = content.theme ?? "paper";
-  if (theme !== "paper" && theme !== "moss" && theme !== "night")
-    errors.push("Choose the Paper, Moss, or Night profile preset.");
+  if (!isReadyMadeProfileTheme(theme)) errors.push("Choose a ready-made profile theme.");
   const customization = content.customization;
   if (customization !== undefined) {
     const defaults = defaultProfileCustomizationForTheme(theme);
@@ -185,11 +187,15 @@ export function validateLimitedProfileContent(content: {
         JSON.stringify(customization.layoutOrder) !==
           JSON.stringify(defaultProfileLayoutOrder(defaults.contentOrder))) ||
       (customization.contactDisplay !== undefined &&
-        customization.contactDisplay !== (defaults.contactDisplay ?? "labels")) ||
+        customization.contactDisplay !== defaults.contactDisplay &&
+        // Profiles saved before icons became the default still carry labels.
+        customization.contactDisplay !== "labels") ||
+      customization.accentColor !== undefined ||
+      PROFILE_STYLE_FIELDS.some((field) => customization[field] !== undefined) ||
       customization.customColors !== undefined ||
       customization.identityColors !== undefined
     )
-      errors.push("Use the default Paper, Moss, or Night appearance without fine tuning.");
+      errors.push("Use a ready-made profile theme without fine tuning.");
   }
   return errors;
 }
@@ -382,7 +388,6 @@ export function validatePublicationIssues(
   const websiteError = validateWebsite(draft.website);
   if (websiteError !== null) add("profile", [websiteError]);
   const customizationErrors = validateProfileCustomization(draft.customization, {
-    allowWhite: draft.media?.background !== undefined || draft.theme === "night",
     activeTheme: draft.theme ?? options.activeTheme,
   } satisfies ProfileCustomizationValidationOptions);
   for (const message of customizationErrors) add("customization", [message]);

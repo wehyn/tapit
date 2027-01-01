@@ -26,7 +26,6 @@ import { validateProfileImageFile } from "@/lib/profile-image";
 export type ProfileMediaEditorProps = {
   barePanels?: boolean;
   media?: ProfileMediaPresentation;
-  section?: "background" | "slideshow";
   hasCardOwnerFeatures?: boolean;
   onChange: (next: ProfileMediaPresentation | undefined) => void;
   onUpload: (file: File, target: "background" | "slideshow") => Promise<ProfileMediaImage>;
@@ -58,7 +57,6 @@ function imageSource(image: ProfileMediaImage): string | undefined {
 
 export function ProfileMediaEditor({
   media,
-  section,
   hasCardOwnerFeatures = true,
   onChange,
   onUpload,
@@ -105,10 +103,6 @@ export function ProfileMediaEditor({
   const onUploadRef = useRef(onUpload);
   const latestPendingPreviewChange = useRef(onPendingPreviewChange);
   const latestMediaUploadCancel = useRef(onMediaUploadCancel);
-  const activeUploadFailure =
-    section === undefined || uploadFailure?.target === section ? uploadFailure : undefined;
-  const showBackground = section !== "slideshow";
-  const showSlideshow = section !== "background";
   const activeRequest = useRef<
     | {
         target: "background" | "slideshow";
@@ -510,21 +504,21 @@ export function ProfileMediaEditor({
   }
 
   return (
-    <div className="grid min-w-0 gap-4">
+    <div className="grid min-w-0 gap-6">
       <section
-        hidden={!showBackground}
-        style={!showBackground ? { display: "none" } : undefined}
-        className="grid min-w-0 gap-4"
+        className="grid min-w-0 gap-4 rounded-control outline-none focus-visible:ring-2 focus-visible:ring-tapit-focus focus-visible:ring-offset-4"
+        data-media-section="media"
+        tabIndex={-1}
         aria-labelledby={`${baseId}-background-heading`}
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="grid gap-1">
-            <h3
+            <h2
               className="text-lg font-semibold text-tapit-ink"
               id={`${baseId}-background-heading`}
             >
               Background image
-            </h3>
+            </h2>
             <p className="text-sm text-tapit-muted">
               Add a wide image to the top of your profile. JPEG, PNG, or WebP.
             </p>
@@ -639,12 +633,14 @@ export function ProfileMediaEditor({
       </section>
 
       <div
-        hidden={!showSlideshow}
-        style={!showSlideshow ? { display: "none" } : undefined}
-        className="grid min-w-0 gap-4"
+        className="grid min-w-0 gap-4 rounded-control outline-none focus-visible:ring-2 focus-visible:ring-tapit-focus focus-visible:ring-offset-4"
+        data-media-section="slideshow"
+        role="group"
+        aria-label="Slideshow"
+        tabIndex={-1}
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-lg font-semibold text-tapit-ink">Slideshow</h3>
+          <h2 className="text-lg font-semibold text-tapit-ink">Slideshow</h2>
           <div className="flex flex-wrap gap-2">
             <Button
               disabled={!canPreviewSlideshow}
@@ -847,11 +843,7 @@ export function ProfileMediaEditor({
         </p>
       </div>
 
-      <label
-        className="flex min-h-11 items-center gap-3 text-sm font-semibold text-tapit-ink"
-        hidden={!showSlideshow}
-        style={!showSlideshow ? { display: "none" } : undefined}
-      >
+      <label className="flex min-h-11 items-center gap-3 text-sm font-semibold text-tapit-ink">
         <input
           checked={value.autoplay}
           className="size-4 accent-tapit-accent"
@@ -861,16 +853,14 @@ export function ProfileMediaEditor({
         Autoplay slideshow while visible
       </label>
 
-      {activeUploadFailure?.target === "background" ? (
+      {uploadFailure?.target === "background" ? (
         <span className="sr-only" id={`${baseId}-background-upload-error`}>
-          {activeUploadFailure.message}
+          {uploadFailure.message}
         </span>
       ) : null}
-      {activeUploadFailure?.target === "slideshow" || slideshowQueueError ? (
+      {uploadFailure?.target === "slideshow" || slideshowQueueError ? (
         <span className="sr-only" id={`${baseId}-slideshow-upload-error`}>
-          {activeUploadFailure?.target === "slideshow"
-            ? activeUploadFailure.message
-            : slideshowQueueError}
+          {uploadFailure?.target === "slideshow" ? uploadFailure.message : slideshowQueueError}
         </span>
       ) : null}
       {slideshowPreviewOpen && canPreviewSlideshow ? (
@@ -880,20 +870,20 @@ export function ProfileMediaEditor({
           onClose={() => setSlideshowPreviewOpen(false)}
         />
       ) : null}
-      {error || activeUploadFailure ? (
+      {error || uploadFailure ? (
         <div
           className={
-            activeUploadFailure
+            uploadFailure
               ? "grid gap-3 rounded-control bg-tapit-danger-soft px-4 py-3 sm:flex sm:items-center sm:justify-between"
               : undefined
           }
         >
           <p className="text-sm font-medium text-tapit-danger" role="alert">
-            {error && activeUploadFailure && error !== activeUploadFailure.message
-              ? `${error} ${activeUploadFailure.message}`
-              : error || activeUploadFailure?.message}
+            {error && uploadFailure && error !== uploadFailure.message
+              ? `${error} ${uploadFailure.message}`
+              : error || uploadFailure?.message}
           </p>
-          {activeUploadFailure?.target === "background" ? (
+          {uploadFailure?.target === "background" ? (
             <div className="flex flex-wrap gap-2">
               <Button
                 disabled={busy}

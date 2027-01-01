@@ -175,7 +175,7 @@ test("customer signup starts from the public login page", async ({ page }) => {
   );
   await expect(requirementsDialog).toHaveCount(0);
   await expect(page.getByLabel("Stable profile slug")).toHaveValue("new-tapit-customer");
-  await expect(page.getByLabel("Email", { exact: true })).toHaveValue(
+  await expect(page.getByRole("textbox", { name: "Email", exact: true })).toHaveValue(
     "new-tapit-customer@example.test",
   );
 

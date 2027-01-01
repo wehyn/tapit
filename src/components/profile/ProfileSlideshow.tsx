@@ -145,7 +145,7 @@ export function ProfileSlideshow({
       role="region"
       ref={rootRef}
       aria-label="Profile slideshow"
-      className="relative overflow-hidden rounded-card bg-tapit-warm-studio-surface shadow-card"
+      className="relative overflow-hidden rounded-card bg-tapit-surface shadow-card"
       onBlur={(event) => {
         if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
         setKeyboardFocused(false);
@@ -205,7 +205,7 @@ export function ProfileSlideshow({
             <>
               <button
                 aria-label="Previous image"
-                className="absolute left-3 top-1/2 grid min-h-11 min-w-11 -translate-y-1/2 place-items-center rounded-full bg-tapit-warm-studio-surface/90 text-tapit-warm-studio-ink shadow-card hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tapit-focus"
+                className="absolute left-3 top-1/2 grid min-h-11 min-w-11 -translate-y-1/2 place-items-center rounded-full bg-tapit-surface/90 text-tapit-ink shadow-card hover:bg-tapit-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tapit-focus"
                 onClick={() => goTo(safeActiveIndex - 1)}
                 type="button"
               >
@@ -213,7 +213,7 @@ export function ProfileSlideshow({
               </button>
               <button
                 aria-label="Next image"
-                className="absolute right-3 top-1/2 grid min-h-11 min-w-11 -translate-y-1/2 place-items-center rounded-full bg-tapit-warm-studio-surface/90 text-tapit-warm-studio-ink shadow-card hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tapit-focus"
+                className="absolute right-3 top-1/2 grid min-h-11 min-w-11 -translate-y-1/2 place-items-center rounded-full bg-tapit-surface/90 text-tapit-ink shadow-card hover:bg-tapit-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tapit-focus"
                 onClick={() => goTo(safeActiveIndex + 1)}
                 type="button"
               >
@@ -224,7 +224,7 @@ export function ProfileSlideshow({
           {total > 1 ? (
             <div
               aria-label="Choose slideshow image"
-              className="absolute bottom-3 left-1/2 flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 overflow-x-auto rounded-full bg-tapit-warm-studio-ink/45 p-1"
+              className="absolute bottom-3 left-1/2 flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 overflow-x-auto rounded-full bg-black/45 p-1"
               role="group"
             >
               {images.map((image, index) => (
@@ -246,7 +246,7 @@ export function ProfileSlideshow({
           ) : null}
           <button
             aria-label="View image"
-            className="absolute left-1/2 top-1/2 grid size-11 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-tapit-warm-studio-surface/90 text-tapit-warm-studio-ink shadow-card hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tapit-focus"
+            className="absolute left-1/2 top-1/2 grid size-11 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-tapit-surface/90 text-tapit-ink shadow-card hover:bg-tapit-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tapit-focus"
             onClick={() => {
               dialogRef.current?.showModal();
               setFullImageOpen(true);
@@ -259,14 +259,14 @@ export function ProfileSlideshow({
         </div>
       </div>
       {showReducedMotionNotice ? (
-        <p className="px-4 py-3 text-sm text-tapit-warm-studio-muted" role="status">
+        <p className="px-4 py-3 text-sm text-tapit-muted" role="status">
           Your reduced-motion preference disables autoplay. Use Previous image, Next image, or the
           image picker to browse manually.
         </p>
       ) : null}
       <dialog
         aria-label="Full slideshow image"
-        className="fixed inset-0 m-auto h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-5xl flex-col rounded-card bg-tapit-warm-studio-surface p-6 shadow-card open:flex backdrop:bg-black/80"
+        className="fixed inset-0 m-auto h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-5xl flex-col rounded-card bg-tapit-surface p-6 shadow-card open:flex backdrop:bg-black/80"
         onClose={() => {
           setFullImageOpen(false);
           viewImageRef.current?.focus();
@@ -274,7 +274,7 @@ export function ProfileSlideshow({
         ref={dialogRef}
       >
         <button
-          className="ml-auto mb-2 block min-h-11 shrink-0 rounded-control px-3 py-2 text-sm font-semibold text-tapit-warm-studio-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tapit-focus"
+          className="ml-auto mb-2 block min-h-11 shrink-0 rounded-control px-3 py-2 text-sm font-semibold text-tapit-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tapit-focus"
           onClick={() => dialogRef.current?.close()}
           type="button"
         >

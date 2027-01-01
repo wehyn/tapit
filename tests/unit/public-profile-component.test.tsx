@@ -6,10 +6,27 @@ import { PublicProfile } from "../../src/components/profile/PublicProfile";
 import { projectPublicProfile } from "../../src/lib/domain";
 import { createDefaultDemoState } from "../../src/lib/demo/fixtures";
 import { getDemoState, resetDemoState } from "../../src/lib/demo/store";
-import { DEFAULT_WARM_STUDIO_CUSTOMIZATION } from "../../src/lib/profile-customization";
+import {
+  DEFAULT_WARM_STUDIO_CUSTOMIZATION,
+  type ProfileCustomization,
+} from "../../src/lib/profile-customization";
 
 const profile = createDefaultDemoState().profiles[0];
 const projection = profile === undefined ? null : projectPublicProfile(profile);
+
+/** Reads the colour a Tapit utility resolves to inside the profile that contains `element`. */
+function tokenColor(element: Element | null | undefined, kind: "bg" | "text") {
+  const root = element?.closest<HTMLElement>(".tapit-profile-entry");
+  if (!element || !root) throw new Error("The element is not inside a profile.");
+  const utility = [...element.classList].find((name) => name.startsWith(`${kind}-tapit-`));
+  if (utility === undefined) return undefined;
+  const role = utility.slice(`${kind}-tapit-`.length);
+  const value = root.style.getPropertyValue(
+    `--tapit-${role === "accent-text" ? "accent-strong" : role}`,
+  );
+  if (value === "") throw new Error(`${utility} has no colour on this profile.`);
+  return value;
+}
 
 describe("public profile preview behavior", () => {
   beforeEach(() => {
@@ -115,14 +132,13 @@ describe("public profile preview behavior", () => {
         .getByRole("navigation", { name: "Contact actions" })
         .querySelector('a[href="https://example.com"]'),
     ).toHaveAttribute("href", "https://example.com");
-    expect(screen.getByRole("link", { name: "LinkedIn" })).toHaveClass(
-      "rounded-control",
-      "bg-transparent",
-      "text-tapit-warm-studio-coral-ink",
-    );
-    expect(screen.getByRole("link", { name: "LinkedIn" })).not.toHaveClass("border");
+    const link = screen.getByRole("link", { name: "LinkedIn" });
+    expect(tokenColor(link, "bg")).toBeUndefined();
+    expect(tokenColor(link, "text")).toBe("#a84431");
+    expect(link).not.toHaveClass("border");
+    // Jade is darkened slightly so it stays readable on the Warm Studio page.
     expect(screen.getByRole("heading", { name: projection.name })).toHaveStyle({
-      color: "#3e806d",
+      color: "#3c7b69",
     });
     expect(screen.getByText("Brand systems for independent teams.")).toHaveStyle({
       color: "#a84431",
@@ -162,11 +178,10 @@ describe("public profile preview behavior", () => {
     expect(screen.getByRole("heading", { name: projection.name })).toHaveStyle({
       color: "#ffffff",
     });
-    expect(screen.getByRole("button", { name: /save contact/i })).toHaveClass(
-      "bg-transparent",
-      "text-tapit-accent",
-    );
-    expect(screen.getByRole("button", { name: /save contact/i })).not.toHaveClass("border");
+    const saveContact = screen.getByRole("button", { name: "Save contact" });
+    expect(tokenColor(saveContact, "bg")).toBeUndefined();
+    expect(tokenColor(saveContact, "text")).toBe("#a0dbc5");
+    expect(saveContact).not.toHaveClass("border");
   });
 
   it("keeps Warm Studio while an About or Services section is still empty", () => {
@@ -190,7 +205,7 @@ describe("public profile preview behavior", () => {
       />,
     );
 
-    expect(screen.getByRole("main")).toHaveClass("bg-tapit-warm-studio-page");
+    expect(tokenColor(screen.getByRole("main"), "bg")).toBe("#fbf6ef");
     expect(screen.queryByText("About")).not.toBeInTheDocument();
   });
 
@@ -214,7 +229,7 @@ describe("public profile preview behavior", () => {
       "srcset",
       "https://images.example/small.png 192w, https://images.example/large.png 384w",
     );
-    expect(image).toHaveAttribute("sizes", "(min-width: 640px) 96px, 80px");
+    expect(image).toHaveAttribute("sizes", "104px");
     expect(image).toHaveAttribute("src", "https://images.example/large.png");
   });
 
@@ -261,7 +276,7 @@ describe("public profile preview behavior", () => {
     expect(hero).toHaveTextContent("A warm studio wall");
     expect(hero).toContainElement(screen.getByRole("heading", { name: projection.name }));
     expect(screen.getByRole("heading", { name: projection.name })).toHaveStyle({
-      color: "#3e806d",
+      color: "#3c7b69",
     });
     expect(screen.getByRole("heading", { name: projection.name })).not.toHaveClass("text-white");
     expect(screen.getByText("Brand systems for independent teams.")).toHaveStyle({
@@ -344,7 +359,11 @@ describe("public profile preview behavior", () => {
     expect(heading.compareDocumentPosition(slideshow) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
-    expect(screen.queryByRole("region", { name: "Profile hero" })).not.toBeInTheDocument();
+    const hero = screen.getByRole("region", { name: "Profile hero" });
+    expect(hero).toContainElement(heading);
+    expect(hero).not.toContainElement(slideshow);
+    expect(hero).not.toHaveAttribute("data-hero-height");
+    expect(hero.innerHTML).not.toContain("url(");
   });
 
   it("keeps the integrated identity inside the full surface and honors phone sizing", () => {
@@ -419,7 +438,7 @@ describe("public profile preview behavior", () => {
 
     expect(screen.getByRole("region", { name: "Profile hero" })).toBeVisible();
     expect(screen.getByRole("region", { name: "Profile slideshow" })).toBeVisible();
-    expect(screen.getByRole("main")).toHaveClass("bg-tapit-paper");
+    expect(tokenColor(screen.getByRole("main"), "bg")).toBe("#17211f");
   });
 
   it("integrates identity into a themed profile background", () => {
@@ -458,34 +477,14 @@ describe("public profile preview behavior", () => {
     expect(heading).not.toHaveClass("text-white");
   });
 
+  // Name sizes: text-lg is 20px, text-xl is 28px, text-2xl is 40px.
   it.each([
-    [
-      "compact",
-      "jade",
-      "text-xl",
-      "bg-tapit-warm-studio-jade-hover",
-      "text-tapit-warm-studio-jade",
-      "text-tapit-warm-studio-jade-strong",
-    ],
-    [
-      "editorial",
-      "ink",
-      "text-2xl",
-      "bg-tapit-warm-studio-ink-hover",
-      "text-tapit-warm-studio-ink",
-      "text-tapit-warm-studio-ink",
-    ],
-    [
-      "comfortable",
-      "coral",
-      "text-xl",
-      "bg-tapit-warm-studio-coral-hover",
-      "text-tapit-warm-studio-coral-ink",
-      "text-tapit-warm-studio-coral-ink",
-    ],
+    ["compact", "jade", "text-lg", "#e1f0ea", "#2e6958"],
+    ["editorial", "ink", "text-2xl", "#e6e3df", "#2c2420"],
+    ["comfortable", "coral", "text-xl", "#f5e7e1", "#a84431"],
   ] as const)(
     "applies the %s type scale and finite %s accent in preview",
-    (typeScale, accent, headingClass, avatarBackground, avatarText, linkText) => {
+    (typeScale, accent, headingClass, accentSoft, accentText) => {
       if (projection === null) throw new Error("The demo profile fixture is missing.");
       render(
         <PublicProfile
@@ -508,13 +507,12 @@ describe("public profile preview behavior", () => {
       );
 
       expect(screen.getByRole("heading", { name: "Mara Velasquez" })).toHaveClass(headingClass);
-      expect(screen.getByText("M")).toHaveClass(avatarBackground, avatarText);
-      expect(screen.getByRole("link", { name: "Portfolio" })).toHaveClass(
-        "rounded-control",
-        "bg-transparent",
-        linkText,
-      );
-      expect(screen.getByRole("link", { name: "Portfolio" })).not.toHaveClass("border");
+      expect(tokenColor(screen.getByText("M"), "bg")).toBe(accentSoft);
+      expect(tokenColor(screen.getByText("M"), "text")).toBe(accentText);
+      const link = screen.getByRole("link", { name: "Portfolio" });
+      expect(tokenColor(link, "bg")).toBeUndefined();
+      expect(tokenColor(link, "text")).toBe(accentText);
+      expect(link).not.toHaveClass("border");
     },
   );
 
@@ -536,11 +534,8 @@ describe("public profile preview behavior", () => {
       />,
     );
     expect(screen.queryByRole("navigation", { name: "Contact actions" })).not.toBeInTheDocument();
-    expect(screen.getByRole("main")).toHaveClass("bg-tapit-paper");
-    expect(screen.getByRole("heading", { name: "Mara Velasquez" })).toHaveClass(
-      "text-xl",
-      "sm:text-2xl",
-    );
+    expect(tokenColor(screen.getByRole("main"), "bg")).toBe("#17211f");
+    expect(screen.getByRole("heading", { name: "Mara Velasquez" })).toHaveClass("text-xl");
   });
 
   it("keeps automatic contact actions available on a populated legacy theme", () => {
@@ -565,7 +560,7 @@ describe("public profile preview behavior", () => {
       "tel:+63 917 555 0184",
     );
     expect(screen.getByRole("link", { name: "Portfolio" })).toBeVisible();
-    expect(screen.getByRole("main")).toHaveClass("bg-tapit-paper");
+    expect(tokenColor(screen.getByRole("main"), "bg")).toBe("#17211f");
   });
 
   it("keeps links borderless while the Save contact button uses its filled treatment", () => {
@@ -588,16 +583,13 @@ describe("public profile preview behavior", () => {
       />,
     );
 
-    expect(screen.getByRole("link", { name: "Portfolio" })).toHaveClass(
-      "rounded-control",
-      "bg-transparent",
-      "text-tapit-warm-studio-coral-ink",
-    );
-    expect(screen.getByRole("link", { name: "Portfolio" })).not.toHaveClass("border");
-    expect(screen.getByRole("button", { name: "Save contact" })).toHaveClass(
-      "bg-tapit-warm-studio-coral",
-      "text-white",
-    );
+    const link = screen.getByRole("link", { name: "Portfolio" });
+    expect(tokenColor(link, "bg")).toBeUndefined();
+    expect(tokenColor(link, "text")).toBe("#a84431");
+    expect(link).not.toHaveClass("border");
+    const saveContact = screen.getByRole("button", { name: "Save contact" });
+    expect(tokenColor(saveContact, "bg")).toBe("#a84431");
+    expect(tokenColor(saveContact, "text")).toBe("#ffffff");
   });
 
   it("treats malformed customization as legacy and does not render its section", () => {
@@ -619,7 +611,7 @@ describe("public profile preview behavior", () => {
       />,
     );
     expect(screen.queryByText("Services")).not.toBeInTheDocument();
-    expect(screen.getByRole("main")).toHaveClass("bg-tapit-paper");
+    expect(tokenColor(screen.getByRole("main"), "bg")).toBe("#17211f");
   });
 
   it("exports validated phone contact data while omitting unsafe email and website values", async () => {
@@ -736,5 +728,172 @@ describe("public profile preview behavior", () => {
       ),
     );
     blob.mockRestore();
+  });
+});
+
+describe("public profile style options", () => {
+  const background = {
+    src: "https://images.example/hero.jpg",
+    alt: "A studio wall",
+    positionX: 50,
+    positionY: 50,
+  };
+
+  function renderStyled(
+    patch: Partial<ProfileCustomization> = {},
+    overrides: Partial<NonNullable<typeof projection>> = {},
+    preview = false,
+  ) {
+    if (projection === null) throw new Error("The demo profile fixture is missing.");
+    return render(
+      <PublicProfile
+        preview={preview}
+        profile={{
+          ...projection,
+          theme: "moss",
+          customization: { ...DEFAULT_WARM_STUDIO_CUSTOMIZATION, preset: "moss", ...patch },
+          ...overrides,
+        }}
+        trackClicks={false}
+        trackView={false}
+      />,
+    );
+  }
+
+  /** Markup with only the documented preview differences removed. */
+  function comparableMarkup(preview: boolean, ...args: Parameters<typeof renderStyled>) {
+    const view = renderStyled(args[0], args[1], preview);
+    const root = view.container.firstElementChild as HTMLElement;
+    expect(root.tagName).toBe(preview ? "DIV" : "MAIN");
+    const heading = screen.getByRole("heading", { name: projection!.name });
+    expect(heading.tagName).toBe(preview ? "H2" : "H1");
+    const footerLink = screen.getByRole("link", { name: "Made with Tapit" });
+    expect(footerLink.getAttribute("target")).toBe(preview ? "_blank" : null);
+    footerLink.removeAttribute("target");
+    footerLink.removeAttribute("rel");
+    for (const element of [root, ...root.querySelectorAll("*")]) {
+      element.classList.remove("flex", "w-full", "grow", "flex-col", "min-h-[100dvh]");
+    }
+    const result = {
+      attributes: Object.fromEntries([...root.attributes].map(({ name, value }) => [name, value])),
+      markup: root.innerHTML
+        .replace(/<(\/?)h[12]\b/g, "<$1heading")
+        .replace(/_r_[0-9a-z]+_/g, "generated-id"),
+    };
+    view.unmount();
+    return result;
+  }
+
+  it.each<[string, Partial<ProfileCustomization>, Partial<NonNullable<typeof projection>>]>([
+    ["a default theme", {}, {}],
+    ["a legacy profile", {}, { customization: undefined, theme: "night" }],
+    [
+      "a fully styled profile",
+      {
+        accentColor: "#ffe600",
+        avatarShape: "square",
+        bannerStyle: "gradient",
+        cornerStyle: "round",
+        fontPairing: "serif",
+        headerAlign: "left",
+        linkStyle: "outline",
+        section: { kind: "services", body: "What we do.", items: ["Identity"] },
+      },
+      {},
+    ],
+    [
+      "a profile with a background and slideshow",
+      { preset: "warm-studio" },
+      {
+        theme: "paper",
+        media: {
+          heroHeight: 320,
+          autoplay: false,
+          background,
+          slideshow: [{ src: "https://images.example/slide.jpg", alt: "A studio detail" }],
+        },
+      },
+    ],
+  ])("renders %s the same in the preview and on the live page", (_, patch, overrides) => {
+    const live = comparableMarkup(false, patch, overrides);
+    expect(live.attributes.style).toContain("--tapit-accent");
+    expect(comparableMarkup(true, patch, overrides)).toEqual(live);
+  });
+
+  it.each([
+    ["card", "#f7fbf8", "#17352b", "#dcece2"],
+    ["tint", "#dcece2", "#17352b", "#f7fbf8"],
+    ["solid", "#176b57", "#ffffff", undefined],
+    ["outline", undefined, "#105543", "#dcece2"],
+    ["plain", undefined, "#105543", "#dcece2"],
+  ] as const)("renders the %s link style", (linkStyle, fill, text, iconTile) => {
+    renderStyled({ linkStyle });
+    const links = within(screen.getByRole("list", { name: "Profile links" })).getAllByRole("link");
+    expect(links).toHaveLength(projection!.links.length);
+    for (const link of links) {
+      expect(tokenColor(link, "bg")).toBe(fill);
+      expect(tokenColor(link, "text")).toBe(text);
+      expect(tokenColor(link.querySelector("svg")?.parentElement, "bg")).toBe(iconTile);
+      expect(link.classList.contains("tapit-profile-outline")).toBe(linkStyle === "outline");
+    }
+    const saveContact = screen.getByRole("button", { name: "Save contact" });
+    expect(tokenColor(saveContact, "bg")).toBe("#176b57");
+  });
+
+  it.each(["tiles", "gradient", "solid", "none"] as const)(
+    "renders the %s banner behind the identity",
+    (bannerStyle) => {
+      renderStyled({ bannerStyle });
+      const hero = screen.getByRole("region", { name: "Profile hero" });
+      expect(hero).toContainElement(screen.getByRole("heading", { name: projection!.name }));
+      const banner = hero.firstElementChild as HTMLElement;
+      expect(banner).toHaveAttribute("aria-hidden", "true");
+      expect(banner.children).toHaveLength(bannerStyle === "tiles" ? 3 : 0);
+      for (const tile of banner.children) {
+        expect((tile as HTMLElement).style.backgroundColor).not.toBe("");
+      }
+      expect(banner.style.backgroundImage.startsWith("linear-gradient(")).toBe(
+        bannerStyle === "gradient",
+      );
+      expect(banner.style.backgroundColor).toBe(bannerStyle === "solid" ? "rgb(23, 107, 87)" : "");
+    },
+  );
+
+  it.each([
+    ["circle", "9999px"],
+    ["rounded", "28px"],
+    ["square", "4px"],
+  ] as const)("renders a %s photo and initial", (avatarShape, borderRadius) => {
+    const view = renderStyled({ avatarShape }, { imageUrl: "https://images.example/me.png" });
+    expect(screen.getByRole("img", { name: `${projection!.name} profile` })).toHaveStyle({
+      borderRadius,
+    });
+    view.unmount();
+    renderStyled({ avatarShape }, { imageUrl: undefined });
+    expect(screen.getByText("M")).toHaveStyle({ borderRadius });
+  });
+
+  it.each([
+    ["center", ["items-center", "text-center"], "justify-center"],
+    ["left", ["items-start", "text-left"], "justify-start"],
+  ] as const)("aligns the header %s", (headerAlign, identityClasses, contactClass) => {
+    renderStyled({ headerAlign });
+    const identity = screen.getByRole("heading", { name: projection!.name }).parentElement
+      ?.parentElement;
+    expect(identity).toHaveClass(...identityClasses);
+    expect(screen.getByRole("navigation", { name: "Contact actions" })).toHaveClass(contactClass);
+  });
+
+  it.each([
+    ["a banner", undefined],
+    ["a background image", { heroHeight: 320, autoplay: false, background, slideshow: [] }],
+  ])("places Save contact after the links with %s", (_, media) => {
+    renderStyled({}, { media });
+    const saveContact = screen.getByRole("button", { name: "Save contact" });
+    expect(screen.getByRole("region", { name: "Profile hero" })).not.toContainElement(saveContact);
+    expect(
+      screen.getByRole("list", { name: "Profile links" }).compareDocumentPosition(saveContact) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 });

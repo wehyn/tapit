@@ -1,4 +1,5 @@
 import type { ProfileContent, ProfileStatus, PublishedProfileSnapshot } from "@/lib/domain";
+import { PROFILE_STYLE_FIELD_LABELS, PROFILE_STYLE_FIELDS } from "@/lib/profile-customization";
 
 import Image from "next/image";
 
@@ -135,10 +136,19 @@ function ContentSection({ content, heading }: { content: ProfileContent; heading
           <h4 className="text-sm font-semibold text-tapit-ink">Appearance and layout</h4>
           <dl className="grid min-w-0 gap-x-8 gap-y-4 sm:grid-cols-2">
             <Definition label="Preset" value={customization.preset} />
-            <Definition label="Accent" value={customization.accent} />
+            <Definition label="Accent" value={customization.accentColor ?? customization.accent} />
             <Definition label="Type scale" value={customization.typeScale} />
             <Definition label="Link treatment" value={customization.linkTreatment} />
             <Definition label="Content order" value={customization.contentOrder} />
+            {PROFILE_STYLE_FIELDS.map((field) =>
+              customization[field] ? (
+                <Definition
+                  key={field}
+                  label={PROFILE_STYLE_FIELD_LABELS[field]}
+                  value={customization[field]}
+                />
+              ) : null,
+            )}
             {customization.identityColors?.name ? (
               <Definition
                 label="Name color"

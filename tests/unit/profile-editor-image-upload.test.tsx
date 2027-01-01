@@ -32,15 +32,23 @@ vi.mock("convex/react", () => ({
       customization: useUncustomizedProfile.current
         ? undefined
         : {
-            preset: "warm-studio",
+            preset: useInvalidCustomization.current ? "custom" : "warm-studio",
             accent: "coral",
             typeScale: "comfortable",
             linkTreatment: "filled",
             contentOrder: "links-first",
             ...(useInvalidCustomization.current
-              ? { identityColors: { name: { kind: "custom", hex: "#ffffff" } } }
+              ? {
+                  customColors: {
+                    canvas: "#ffffff",
+                    surface: "#ffffff",
+                    ink: "#cccccc",
+                    accent: "#315fe4",
+                  },
+                }
               : {}),
           },
+      theme: useInvalidCustomization.current ? "custom" : undefined,
       imageStorageId: "storage-old",
       imageUrl: "https://image.test/old",
       media: useInvalidCustomization.current
@@ -274,7 +282,7 @@ it("uploads live profile media with the media revision and strips URLs before sa
   );
   render(<ProfileEditor view="customize" />);
 
-  fireEvent.click(screen.getByRole("tab", { name: "Media" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Layout" }));
   fireEvent.change(screen.getByLabelText("Upload background image"), {
     target: { files: [new File(["background"], "background.png", { type: "image/png" })] },
   });
@@ -336,7 +344,7 @@ it("serializes live slideshow uploads and saves the latest media revision", asyn
   );
   render(<ProfileEditor view="customize" />);
 
-  fireEvent.click(screen.getByRole("tab", { name: "Slideshow" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Layout" }));
   const slideshowInput = screen.getByLabelText("Upload slideshow images");
   fireEvent.change(slideshowInput, {
     target: { files: [new File(["first"], "first.png", { type: "image/png" })] },
@@ -348,10 +356,10 @@ it("serializes live slideshow uploads and saves the latest media revision", asyn
   });
   expect(fetchMock).toHaveBeenCalledOnce();
   expect(screen.getByRole("button", { name: "Remove slideshow upload second.png" })).toBeVisible();
-  fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Theme" }));
   fireEvent.click(screen.getByLabelText("Moss"));
   expect(screen.getByRole("button", { name: "Save draft" })).toBeDisabled();
-  fireEvent.click(screen.getByRole("tab", { name: "Slideshow" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Layout" }));
   expect(screen.getByText("Uploading", { exact: true })).toBeVisible();
   expect(screen.getByText("Waiting", { exact: true })).toBeVisible();
   expect(fetchMock).toHaveBeenCalledOnce();
@@ -426,7 +434,7 @@ it("keeps existing media after a failed upload", async () => {
   fetchMock.mockResolvedValueOnce(new Response("Temporary media failure", { status: 503 }));
   render(<ProfileEditor view="customize" />);
 
-  fireEvent.click(screen.getByRole("tab", { name: "Media" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Layout" }));
   fireEvent.change(screen.getByLabelText("Upload background image"), {
     target: { files: [new File(["background"], "background.png", { type: "image/png" })] },
   });
@@ -446,7 +454,7 @@ it("revokes a failed background preview when replacing it but keeps the active p
     .mockImplementationOnce(() => new Promise<Response>(() => undefined));
   const { unmount } = render(<ProfileEditor view="customize" />);
 
-  fireEvent.click(screen.getByRole("tab", { name: "Media" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Layout" }));
   const backgroundInput = screen.getByLabelText("Upload background image");
   fireEvent.change(backgroundInput, {
     target: { files: [new File(["failed"], "failed-background.png", { type: "image/png" })] },
@@ -485,7 +493,7 @@ it("passes the current media revision when publishing", async () => {
 it("sends an explicit media null when the existing background is removed", async () => {
   render(<ProfileEditor view="customize" />);
 
-  fireEvent.click(screen.getByRole("tab", { name: "Media" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Layout" }));
   fireEvent.click(screen.getByRole("button", { name: "Remove background" }));
   fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
 
@@ -508,7 +516,7 @@ it("disables publish while live media processing is pending", async () => {
   );
   render(<ProfileEditor view="customize" />);
 
-  fireEvent.click(screen.getByRole("tab", { name: "Media" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Layout" }));
   fireEvent.change(screen.getByLabelText("Upload background image"), {
     target: { files: [new File(["background"], "background.png", { type: "image/png" })] },
   });

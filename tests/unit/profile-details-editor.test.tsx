@@ -326,12 +326,12 @@ describe("ProfileDetailsEditor", () => {
       />,
     );
 
-    expect(screen.queryByRole("radio", { name: "Coral" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Coral accent color" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Default name color" })).not.toBeInTheDocument();
-    expect(screen.queryByText("Type scale")).not.toBeInTheDocument();
-    expect(screen.queryByText("Link/button treatment")).not.toBeInTheDocument();
+    expect(screen.queryByText("Name size")).not.toBeInTheDocument();
+    expect(screen.queryByText("Save contact button")).not.toBeInTheDocument();
     expect(screen.queryByText("Content order")).not.toBeInTheDocument();
-    expect(screen.queryByText("Media")).not.toBeInTheDocument();
+    expect(screen.queryByText("Background image")).not.toBeInTheDocument();
 
     rerender(
       <ProfileDetailsEditor

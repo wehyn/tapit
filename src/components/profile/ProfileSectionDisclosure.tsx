@@ -7,9 +7,11 @@ import { Icon } from "@/components/ui/Icon";
 export function ProfileSectionDisclosure({
   section,
   className = "",
+  headingFont,
 }: {
   section: ProfileSection;
   className?: string;
+  headingFont?: string;
 }) {
   const [open, setOpen] = useState(false);
   const regionId = `profile-section-${section.kind}`;
@@ -24,7 +26,9 @@ export function ProfileSectionDisclosure({
         aria-expanded={open}
         className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-left text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-tapit-focus [&::-webkit-details-marker]:hidden"
       >
-        <span>{section.kind === "about" ? "About" : "Services"}</span>
+        <span style={{ fontFamily: headingFont }}>
+          {section.kind === "about" ? "About" : "Services"}
+        </span>
         <Icon className="group-open:rotate-180" name="caretDown" size={18} />
       </summary>
       <div className="grid gap-3 px-4 pb-4 text-sm leading-6" id={regionId} role="region">

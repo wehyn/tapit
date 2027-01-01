@@ -1,9 +1,10 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ProfileWorkspaceFrame } from "../../src/components/forms/ProfileWorkspaceFrame";
 import { DraftSaveProvider } from "../../src/components/layout/DraftSaveContext";
+import { PublicProfile } from "../../src/components/profile/PublicProfile";
 import { projectPublicProfile } from "../../src/lib/domain";
 import { createDefaultDemoState } from "../../src/lib/demo/fixtures";
 
@@ -15,17 +16,20 @@ const defaultProjection =
 
 function renderEditorPreview(
   customization?: NonNullable<typeof defaultProjection>["customization"],
+  keepPreviewVisible = false,
 ) {
   if (defaultProjection === null) throw new Error("The demo profile fixture is missing.");
 
+  const profile = { ...defaultProjection, customization };
   render(
     <ProfileWorkspaceFrame
-      controls={<div />}
+      controls={<div>Editor controls</div>}
       hasDraftChanges={false}
       hasPublishedProfile
+      keepPreviewVisible={keepPreviewVisible}
       onPublish={() => {}}
       onSave={() => {}}
-      preview={{ ...defaultProjection, customization }}
+      preview={profile}
       profileUrl="/mara-velasquez"
       publishDisabled
       publishLabel="Publish profile"
@@ -34,61 +38,135 @@ function renderEditorPreview(
     />,
   );
 
-  const mobilePreview = screen.getByRole("group", { name: "Mobile web profile preview" });
-  const profilePanel = mobilePreview.querySelector("section");
-  if (profilePanel === null) throw new Error("The profile preview panel is missing.");
-
-  return { mobilePreview, profilePanel };
+  return profile;
 }
 
-describe("profile workspace mobile preview", () => {
-  it("uses the published mobile spacing and card for the default theme", () => {
-    const { mobilePreview, profilePanel } = renderEditorPreview(undefined);
+/** Mocks the viewport width for `min-width` queries and returns a resize function. */
+function mockViewport(initialWidth: number) {
+  let width = initialWidth;
+  const listeners = new Set<() => void>();
+  vi.spyOn(window, "matchMedia").mockImplementation((media) => {
+    const minimum = Number(/min-width:\s*(\d+)px/.exec(media)?.[1]);
+    return {
+      get matches() {
+        return width >= minimum;
+      },
+      media,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+      removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+      dispatchEvent: () => false,
+    } as unknown as MediaQueryList;
+  });
+  return (nextWidth: number) =>
+    act(() => {
+      width = nextWidth;
+      listeners.forEach((listener) => listener());
+    });
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("profile workspace preview", () => {
+  it.each([
+    ["the default theme", undefined, "#f4f6fa"],
+    [
+      "Warm Studio",
+      {
+        preset: "warm-studio",
+        accent: "coral",
+        typeScale: "comfortable",
+        linkTreatment: "outlined",
+        contentOrder: "links-first",
+      },
+      "#fbf6ef",
+    ],
+  ] as const)("shows %s exactly as it is published", (_, customization, pageColor) => {
+    const profile = renderEditorPreview(customization);
+    const mobilePreview = screen.getByRole("group", { name: "Mobile web profile preview" });
+    const previewRoot = mobilePreview.querySelector<HTMLElement>(".tapit-profile-entry");
+    const published = render(<PublicProfile profile={profile} trackView={false} />);
+    const publishedRoot = within(published.container).getByRole("main");
 
     expect(within(mobilePreview).queryByText("Powered by Tapit")).not.toBeInTheDocument();
-    expect(profilePanel).toHaveClass("flex", "flex-col", "min-h-full");
-    expect(profilePanel).toHaveClass("rounded-card", "shadow-card");
-    expect(profilePanel).not.toHaveClass("border");
-    const profileLinks = within(mobilePreview).getByRole("list", { name: "Profile links" });
-    expect(profileLinks).toHaveClass("gap-3");
-    expect(profileLinks.parentElement?.parentElement?.parentElement).toHaveClass(
-      "mt-8",
-      "grid",
-      "gap-4",
-    );
-    expect(within(mobilePreview).getByRole("link", { name: "LinkedIn" })).toHaveClass(
-      "min-h-11",
-      "px-4",
-      "py-2",
-      "text-sm",
+    expect(previewRoot?.style.getPropertyValue("--tapit-paper")).toBe(pageColor);
+    expect(previewRoot?.getAttribute("style")).toBe(publishedRoot.getAttribute("style"));
+    expect(previewRoot?.querySelector("section")?.innerHTML.replace(/(<\/?)h2\b/g, "$1h1")).toBe(
+      publishedRoot.querySelector("section")?.innerHTML,
     );
   });
 
-  it("keeps Warm Studio edge-to-edge while using the published mobile spacing", () => {
-    const { mobilePreview, profilePanel } = renderEditorPreview({
-      preset: "warm-studio",
-      accent: "coral",
-      typeScale: "comfortable",
-      linkTreatment: "outlined",
-      contentOrder: "links-first",
+  it("switches between the phone and desktop screen sizes", async () => {
+    mockViewport(1440);
+    const user = userEvent.setup();
+    renderEditorPreview(undefined, true);
+    const toggle = within(screen.getByRole("group", { name: "Preview size" }));
+    const phone = toggle.getByRole("button", { name: "Phone" });
+    const desktop = toggle.getByRole("button", { name: "Desktop" });
+
+    expect(phone).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("group", { name: "Mobile web profile preview" })).toHaveStyle({
+      height: "780px",
+      width: "360px",
     });
 
-    expect(within(mobilePreview).queryByText("Powered by Tapit")).not.toBeInTheDocument();
-    expect(profilePanel).toHaveClass("flex", "flex-col", "min-h-full");
-    expect(profilePanel).toHaveClass("rounded-none", "border-0");
-    const profileLinks = within(mobilePreview).getByRole("list", { name: "Profile links" });
-    expect(profileLinks).toHaveClass("gap-3");
-    expect(profileLinks.parentElement?.parentElement?.parentElement).toHaveClass(
-      "mt-6",
-      "grid",
-      "gap-4",
-    );
-    expect(within(mobilePreview).getByRole("link", { name: "LinkedIn" })).toHaveClass(
-      "min-h-11",
-      "px-4",
-      "py-2",
-      "text-sm",
-    );
+    await user.click(desktop);
+    expect(desktop).toHaveAttribute("aria-pressed", "true");
+    expect(phone).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("group", { name: "Mobile web profile preview" })).toBeNull();
+    const desktopPreview = screen.getByRole("group", { name: "Desktop web profile preview" });
+    expect(desktopPreview).toHaveStyle({ height: "780px", width: "1120px" });
+    expect(
+      within(desktopPreview).getByRole("heading", { name: defaultProjection!.name }),
+    ).toBeVisible();
+
+    await user.click(phone);
+    expect(screen.getByRole("group", { name: "Mobile web profile preview" })).toHaveStyle({
+      width: "360px",
+    });
+  });
+
+  it("keeps a compact phone preview beside the controls below 1280px", async () => {
+    const resizeTo = mockViewport(1279);
+    const user = userEvent.setup();
+    renderEditorPreview(undefined, true);
+    const frame = screen.getByTestId("profile-preview-frame");
+    const view = within(screen.getByRole("group", { name: "Your profile view" }));
+    const compactScale = "scale(0.42)";
+
+    expect(screen.getByText("Editor controls")).toBeVisible();
+    expect(frame.style.height).toBe("232px");
+    expect(screen.getByRole("group", { name: "Mobile web profile preview" })).toHaveStyle({
+      transform: compactScale,
+      width: "360px",
+    });
+
+    // The full preview takes over when it is opened, and can show the desktop size.
+    await user.click(view.getByRole("button", { name: "Preview" }));
+    expect(frame.style.height).toBe("780px");
+    await user.click(screen.getByRole("button", { name: "Desktop" }));
+    expect(screen.getByRole("group", { name: "Desktop web profile preview" })).toBeInTheDocument();
+
+    // Editing on a small screen always goes back to the compact phone.
+    await user.click(view.getByRole("button", { name: "Edit" }));
+    expect(screen.getByRole("group", { name: "Mobile web profile preview" })).toHaveStyle({
+      transform: compactScale,
+    });
+
+    resizeTo(1280);
+    expect(
+      screen.getByRole("group", { name: "Desktop web profile preview" }).style.transform,
+    ).not.toBe(compactScale);
+  });
+
+  it("does not use the compact preview unless the page asks for it", () => {
+    mockViewport(390);
+    renderEditorPreview();
+    expect(screen.getByTestId("profile-preview-frame").style.height).toBe("780px");
   });
 });
 
