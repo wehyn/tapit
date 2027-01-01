@@ -1,16 +1,5 @@
 import { ProfileEditor } from "@/components/forms/ProfileEditor";
-import {
-  PROFILE_CUSTOMIZATION_CATEGORIES,
-  type ProfileCustomizationCategory,
-} from "@/lib/profile-workspace";
-
-function parseCustomizationCategory(
-  value: string | string[] | undefined,
-): ProfileCustomizationCategory | undefined {
-  return typeof value === "string"
-    ? PROFILE_CUSTOMIZATION_CATEGORIES.find((category) => category === value)
-    : undefined;
-}
+import { parseProfileCustomizationCategory } from "@/lib/profile-workspace";
 
 export default async function CustomerCustomizePage({
   searchParams,
@@ -20,7 +9,7 @@ export default async function CustomerCustomizePage({
   const { section } = await searchParams;
   return (
     <ProfileEditor
-      initialCustomizationCategory={parseCustomizationCategory(section)}
+      initialCustomizationCategory={parseProfileCustomizationCategory(section)}
       view="customize"
     />
   );

@@ -5,34 +5,51 @@ import {
   useId,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
 } from "react";
 
-import type { ProfileTheme } from "@/lib/domain";
+import { isHexColor } from "@/lib/color-contrast";
+import { validateLimitedProfileContent, type ProfileTheme } from "@/lib/domain";
+import {
+  PROFILE_ACCENT_SWATCHES,
+  PROFILE_FONT_FAMILIES,
+  PROFILE_THEMES,
+  profileColorWasAdjusted,
+  profilePaletteFor,
+  requestedProfileAccent,
+  requestedProfileIdentityColor,
+  resolveProfileAppearance,
+} from "@/lib/profile-appearance";
 import {
   DEFAULT_CUSTOM_PROFILE_COLORS,
-  DEFAULT_WARM_STUDIO_CUSTOMIZATION,
+  PROFILE_IDENTITY_COLOR_PRESETS,
   defaultProfileCustomizationForTheme,
-  IDENTITY_COLOR_PALETTE,
   defaultProfileLayoutOrder,
-  isProfileIdentityHex,
+  isReadyMadeProfileTheme,
+  makeProfileThemeColorsReadable,
+  type ProfileAppearancePreset,
   type ProfileCustomization,
-  type ProfileContactDisplay,
   type ProfileIdentityColor,
   type ProfileIdentityField,
   type ProfileThemeColors,
 } from "@/lib/profile-customization";
 import {
   PROFILE_CUSTOMIZATION_CATEGORIES,
+  PROFILE_CUSTOMIZATION_TABS,
   classifyProfileWorkspaceError,
+  profileCustomizationTab,
   type ProfileCustomizationCategory,
   type ProfileCustomizationFocusRequest,
+  type ProfileCustomizationTab,
 } from "@/lib/profile-workspace";
 import type { ProfileMediaImage, ProfileMediaPresentation } from "@/lib/profile-media";
 import type { PendingProfileMediaUpload } from "@/lib/profile-media-preview";
-import { ProfileIdentityColorPicker } from "@/components/forms/ProfileIdentityColorPicker";
+import { ProfileColorPicker } from "@/components/forms/ProfileColorPicker";
 import { ProfileMediaEditor } from "@/components/forms/ProfileMediaEditor";
 import { ProfileLayoutOrderEditor } from "@/components/forms/ProfileLayoutOrderEditor";
+import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Notice } from "@/components/ui/Notice";
 import { segmentedClass, segmentedItemClass } from "@/components/ui/Segmented";
@@ -56,17 +73,11 @@ export type ProfileCustomizationEditorProps = {
   theme?: ProfileTheme;
 };
 
-const categoryLabels: Record<ProfileCustomizationCategory, string> = {
-  overview: "Overview",
-  identity: "Identity",
-  media: "Media",
-  slideshow: "Slideshow",
+const tabLabels: Record<ProfileCustomizationTab, string> = {
+  theme: "Theme",
+  style: "Style",
   layout: "Layout",
 };
-
-const PROFILE_CUSTOMIZATION_PANEL_CATEGORIES = PROFILE_CUSTOMIZATION_CATEGORIES.filter(
-  (category) => category !== "slideshow",
-);
 
 function groupClass(barePanels: boolean) {
   return barePanels
@@ -79,74 +90,6 @@ const groupDescriptionClass = "-mt-2 text-sm text-tapit-muted";
 const hintClass = "text-xs text-tapit-muted";
 const keyboardFocusRingClass =
   "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-tapit-focus has-[:focus-visible]:ring-offset-2";
-
-function SelectedCheck() {
-  return (
-    <span className="grid size-5 place-items-center rounded-full bg-tapit-surface text-tapit-ink">
-      <Icon className="size-3" name="check" weight="bold" />
-    </span>
-  );
-}
-
-type ProfileAppearancePreset = ProfileTheme | "warm-studio";
-
-const appearancePresets: readonly {
-  value: ProfileAppearancePreset;
-  label: string;
-  description: string;
-  colors: ProfileThemeColors;
-}[] = [
-  {
-    value: "paper",
-    label: "Soft Precision (Paper)",
-    description: "Cool neutrals, rounded surfaces, and a clear blue accent.",
-    colors: {
-      canvas: "#f4f6fa",
-      surface: "#ffffff",
-      ink: "#1b2433",
-      accent: "#3f6de8",
-    },
-  },
-  {
-    value: "moss",
-    label: "Moss",
-    description: "Soft green surfaces with a deep botanical accent.",
-    colors: {
-      canvas: "#e8f1eb",
-      surface: "#f7fbf8",
-      ink: "#17352b",
-      accent: "#176b57",
-    },
-  },
-  {
-    value: "night",
-    label: "Night",
-    description: "Deep evergreen surfaces and calm, high-contrast details.",
-    colors: {
-      canvas: "#17211f",
-      surface: "#22302b",
-      ink: "#f2f6f1",
-      accent: "#7bc2a9",
-    },
-  },
-  {
-    value: "warm-studio",
-    label: "Warm Studio",
-    description: "Warm editorial tones and an edge-to-edge profile layout.",
-    colors: {
-      canvas: "#fbf6ef",
-      surface: "#fffdf9",
-      ink: "#2c2420",
-      accent: "#3e806d",
-    },
-  },
-  {
-    value: "custom",
-    label: "Custom",
-    description: "Choose your own page, surface, text, and link colors, plus profile settings.",
-    colors: DEFAULT_CUSTOM_PROFILE_COLORS,
-  },
-];
 
 function PresetRadio({
   value,
@@ -162,7 +105,7 @@ function PresetRadio({
   value: ProfileAppearancePreset;
   label: string;
   description: string;
-  colors: (typeof appearancePresets)[number]["colors"];
+  colors: ProfileThemeColors;
   checked: boolean;
   disabled: boolean;
   name: string;
@@ -188,7 +131,7 @@ function PresetRadio({
       />
       <span
         aria-hidden="true"
-        className="flex h-24 flex-col items-center justify-center gap-2 rounded-control"
+        className="flex h-20 flex-col items-center justify-center gap-2 rounded-control"
         style={{ backgroundColor: colors.canvas }}
       >
         <span className="size-7 rounded-full" style={{ backgroundColor: colors.accent }} />
@@ -200,11 +143,15 @@ function PresetRadio({
           <span className="text-sm font-semibold">{label}</span>
           {checked ? <Icon className="size-4 shrink-0" name="check" weight="bold" /> : null}
         </span>
-        <span className="text-xs text-tapit-muted">{description}</span>
+        <span className={`text-xs ${checked ? "text-tapit-ink" : "text-tapit-muted"}`}>
+          {description}
+        </span>
       </span>
     </label>
   );
 }
+
+type Choice<T extends string> = { value: T; label: string; sample?: ReactNode };
 
 function ChoiceGroup<T extends string>({
   barePanels,
@@ -222,10 +169,10 @@ function ChoiceGroup<T extends string>({
   label: string;
   name: string;
   onChange: (value: T) => void;
-  options: readonly (readonly [value: T, label: string, swatch?: string])[];
+  options: readonly Choice<T>[];
   value: T;
 }) {
-  const swatches = options.some(([, , swatch]) => swatch !== undefined);
+  const sampled = options.some((option) => option.sample !== undefined);
   return (
     <div className={groupClass(barePanels)}>
       <fieldset className="flex min-w-0 flex-col gap-4">
@@ -237,33 +184,37 @@ function ChoiceGroup<T extends string>({
         ) : null}
         <div
           className={
-            swatches ? "flex flex-wrap gap-3" : `${segmentedClass("soft")} flex-wrap self-start`
+            sampled
+              ? "grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-2"
+              : `${segmentedClass("soft")} flex-wrap self-start`
           }
         >
-          {options.map(([option, text, swatch]) => {
-            const checked = value === option;
+          {options.map((option) => {
+            const checked = value === option.value;
             return (
               <label
                 className={`relative cursor-pointer ${keyboardFocusRingClass} ${
-                  swatches
-                    ? "grid size-11 place-items-center rounded-full shadow-card"
+                  sampled
+                    ? `flex min-w-0 flex-col items-center gap-2 rounded-control p-3 text-center text-sm font-semibold transition-colors ${checked ? "bg-tapit-accent-soft text-tapit-accent-strong" : "bg-tapit-soft-surface text-tapit-ink"}`
                     : segmentedItemClass(checked)
                 }`}
-                key={option}
-                style={swatch ? { backgroundColor: swatch } : undefined}
-                title={swatches ? text : undefined}
+                key={option.value}
               >
                 <input
                   aria-describedby={error ? `${name}-error` : undefined}
                   checked={checked}
                   className="absolute inset-0 z-10 size-full cursor-pointer opacity-0"
                   name={name}
-                  onChange={() => onChange(option)}
+                  onChange={() => onChange(option.value)}
                   type="radio"
-                  value={option}
+                  value={option.value}
                 />
-                <span className={swatches ? "sr-only" : undefined}>{text}</span>
-                {swatches && checked ? <SelectedCheck /> : null}
+                {option.sample ? (
+                  <span aria-hidden="true" className="grid h-12 w-full place-items-center">
+                    {option.sample}
+                  </span>
+                ) : null}
+                <span>{option.label}</span>
               </label>
             );
           })}
@@ -273,6 +224,124 @@ function ChoiceGroup<T extends string>({
     </div>
   );
 }
+
+/** Samples are drawn in the editor's own colours, so only the shape changes between options. */
+function LinkSample({ className = "", style }: { className?: string; style?: CSSProperties }) {
+  return (
+    <span className={`flex h-8 w-full items-center gap-2 px-2 ${className}`} style={style}>
+      <span className="size-3 shrink-0 rounded-full bg-current" />
+      <span className="h-1 flex-1 rounded-full bg-current" />
+    </span>
+  );
+}
+
+const fontChoices = [
+  { value: "sans", label: "Clean" },
+  { value: "serif-heading", label: "Serif name" },
+  { value: "serif", label: "Full serif" },
+  { value: "mono-heading", label: "Mono name" },
+] as const;
+const fontOptions = fontChoices.map((option) => ({
+  ...option,
+  sample: (
+    <span
+      className="text-lg font-semibold"
+      style={{ fontFamily: PROFILE_FONT_FAMILIES[option.value].heading }}
+    >
+      Aa
+      <span
+        className="text-sm font-normal"
+        style={{
+          fontFamily: PROFILE_FONT_FAMILIES[option.value].body ?? "ui-sans-serif, sans-serif",
+        }}
+      >
+        {" "}
+        Aa
+      </span>
+    </span>
+  ),
+}));
+
+const linkStyleOptions = [
+  {
+    value: "card",
+    label: "Cards",
+    sample: <LinkSample className="rounded-control bg-tapit-surface text-tapit-ink shadow-card" />,
+  },
+  {
+    value: "tint",
+    label: "Tinted",
+    sample: <LinkSample className="rounded-control bg-tapit-accent/20 text-tapit-accent-strong" />,
+  },
+  {
+    value: "solid",
+    label: "Solid",
+    sample: <LinkSample className="rounded-control bg-tapit-accent text-tapit-accent-foreground" />,
+  },
+  {
+    value: "outline",
+    label: "Outline",
+    sample: (
+      <LinkSample className="tapit-profile-outline rounded-control text-tapit-accent-strong" />
+    ),
+  },
+  { value: "plain", label: "Plain", sample: <LinkSample className="text-tapit-accent-strong" /> },
+] as const;
+
+const cornerOptions = (
+  [
+    ["sharp", "Sharp", 3],
+    ["soft", "Soft", 10],
+    ["round", "Round", 9999],
+  ] as const
+).map(([value, label, borderRadius]) => ({
+  value,
+  label,
+  sample: <span className="h-8 w-16 bg-tapit-accent" style={{ borderRadius }} />,
+}));
+
+const avatarOptions = (
+  [
+    ["circle", "Circle", 9999],
+    ["rounded", "Rounded", 12],
+    ["square", "Square", 2],
+  ] as const
+).map(([value, label, borderRadius]) => ({
+  value,
+  label,
+  sample: <span className="size-10 bg-tapit-accent" style={{ borderRadius }} />,
+}));
+
+const bannerOptions = [
+  {
+    value: "tiles",
+    label: "Tiles",
+    sample: (
+      <span className="grid h-8 w-full grid-cols-3 gap-1">
+        <span className="rounded-control bg-tapit-accent/20" />
+        <span className="rounded-control bg-tapit-accent/40" />
+        <span className="rounded-control bg-tapit-accent/60" />
+      </span>
+    ),
+  },
+  {
+    value: "gradient",
+    label: "Gradient",
+    sample: (
+      <span className="h-8 w-full rounded-control bg-linear-to-br from-tapit-accent to-tapit-accent-soft" />
+    ),
+  },
+  {
+    value: "solid",
+    label: "Solid color",
+    sample: <span className="h-8 w-full rounded-control bg-tapit-accent" />,
+  },
+  {
+    value: "none",
+    label: "No banner",
+    sample: <span className="h-8 w-full rounded-control bg-tapit-surface" />,
+  },
+] as const;
 
 function copyCustomization(customization: ProfileCustomization): ProfileCustomization {
   return {
@@ -297,21 +366,44 @@ function copyCustomization(customization: ProfileCustomization): ProfileCustomiz
   };
 }
 
-function IdentityColorControls({
+const identityFields: readonly { field: ProfileIdentityField; label: string }[] = [
+  { field: "name", label: "Name" },
+  { field: "bio", label: "Bio / role" },
+];
+const identityPresetLabels = { default: "Default", coral: "Coral", jade: "Jade", ink: "Ink" };
+const ADJUSTED_NOTE = "Adjusted slightly so it stays readable on this theme.";
+
+function ColorControls({
+  accentError,
+  barePanels,
   customization,
   errorFor,
-  allowWhite,
-  barePanels,
   onChange,
+  preset,
 }: {
+  accentError?: string;
+  barePanels: boolean;
   customization: ProfileCustomization;
   errorFor: (field: ProfileIdentityField) => string | undefined;
-  allowWhite: boolean;
-  barePanels: boolean;
   onChange: (next: ProfileCustomization) => void;
+  preset: ProfileAppearancePreset;
 }) {
-  function setColor(field: ProfileIdentityField, color: ProfileIdentityColor | undefined) {
-    const identityColors = { ...(customization.identityColors ?? {}) };
+  const palette = profilePaletteFor(preset, customization.customColors);
+  const appearance = resolveProfileAppearance(customization);
+  const accent = requestedProfileAccent(customization, preset, palette);
+  const accentChoices = [
+    { id: "jade", label: "Theme", color: palette.accent },
+    { id: "coral", label: "Coral", color: "#a84431" },
+    { id: "ink", label: "Ink", color: palette.ink },
+    ...PROFILE_ACCENT_SWATCHES,
+  ];
+  const selectedAccent = customization.accentColor
+    ? (PROFILE_ACCENT_SWATCHES.find((swatch) => swatch.color === customization.accentColor)?.id ??
+      "custom")
+    : customization.accent;
+
+  function setIdentityColor(field: ProfileIdentityField, color: ProfileIdentityColor | undefined) {
+    const identityColors = { ...customization.identityColors };
     if (color === undefined) delete identityColors[field];
     else identityColors[field] = color;
     onChange({
@@ -323,21 +415,68 @@ function IdentityColorControls({
   return (
     <div className={groupClass(barePanels)}>
       <fieldset className="flex min-w-0 flex-col gap-4">
-        <legend className={groupLegendClass}>Identity colors</legend>
+        <legend className={groupLegendClass}>Colors</legend>
         <p className={groupDescriptionClass}>
-          Set the name and bio / role independently for this profile preset.
+          Change the accent and your name and bio on top of the theme.
         </p>
-        {(["name", "bio"] as const).map((field) => (
-          <ProfileIdentityColorPicker
-            allowWhite={allowWhite}
-            barePanels={barePanels}
-            error={errorFor(field)}
-            field={field}
-            key={field}
-            onChange={(color) => setColor(field, color)}
-            value={customization.identityColors?.[field]}
+        {preset === "custom" ? null : (
+          <ProfileColorPicker
+            choices={accentChoices}
+            color={accent}
+            error={accentError}
+            label="Accent"
+            note={
+              selectedAccent !== "jade" &&
+              profileColorWasAdjusted(accent, appearance.colors.accentText)
+                ? ADJUSTED_NOTE
+                : undefined
+            }
+            onCustomColor={(accentColor) =>
+              onChange({ ...copyCustomization(customization), accentColor })
+            }
+            onSelect={(id) => {
+              const swatch = PROFILE_ACCENT_SWATCHES.find((option) => option.id === id);
+              onChange({
+                ...copyCustomization(customization),
+                accent: id === "coral" || id === "ink" ? id : "jade",
+                accentColor: swatch?.color,
+              });
+            }}
+            selected={selectedAccent}
           />
-        ))}
+        )}
+        {identityFields.map(({ field, label }) => {
+          const value = customization.identityColors?.[field];
+          const requested = requestedProfileIdentityColor(value, field, palette);
+          const shown = field === "name" ? appearance.nameColor : appearance.bioColor;
+          return (
+            <ProfileColorPicker
+              choices={PROFILE_IDENTITY_COLOR_PRESETS.map((id) => ({
+                id,
+                label: identityPresetLabels[id],
+                color: requestedProfileIdentityColor({ kind: "preset", value: id }, field, palette),
+              }))}
+              color={requested}
+              error={errorFor(field)}
+              key={field}
+              label={label}
+              note={profileColorWasAdjusted(requested, shown) ? ADJUSTED_NOTE : undefined}
+              onCustomColor={(hex) => setIdentityColor(field, { kind: "custom", hex })}
+              onSelect={(id) => {
+                const presetId = PROFILE_IDENTITY_COLOR_PRESETS.find((option) => option === id);
+                setIdentityColor(
+                  field,
+                  presetId === undefined || presetId === "default"
+                    ? undefined
+                    : { kind: "preset", value: presetId },
+                );
+              }}
+              selected={
+                value === undefined ? "default" : value.kind === "custom" ? "custom" : value.value
+              }
+            />
+          );
+        })}
       </fieldset>
     </div>
   );
@@ -364,15 +503,21 @@ function CustomPaletteColorField({
   onChange: (field: keyof ProfileThemeColors, value: string) => void;
 }) {
   const [draftHex, setDraftHex] = useState(value);
+  const [committedValue, setCommittedValue] = useState(value);
+  if (value !== committedValue) {
+    // The palette can also change from outside this field, such as the contrast fix.
+    setCommittedValue(value);
+    if (draftHex.toLowerCase() !== value) setDraftHex(value);
+  }
   const color = barePanels
-    ? (isProfileIdentityHex(draftHex) ? draftHex : value).toLowerCase()
-    : isProfileIdentityHex(draftHex)
+    ? (isHexColor(draftHex) ? draftHex : value).toLowerCase()
+    : isHexColor(draftHex)
       ? draftHex
       : value;
 
   function commit(next: string) {
     setDraftHex(next);
-    if (isProfileIdentityHex(next)) onChange(field, next.toLowerCase());
+    if (isHexColor(next)) onChange(field, next.toLowerCase());
   }
 
   return (
@@ -421,7 +566,7 @@ function CustomPaletteColorField({
           value={draftHex}
         />
       </span>
-      {!isProfileIdentityHex(draftHex) ? (
+      {!isHexColor(draftHex) ? (
         <span className="text-xs text-tapit-danger sm:col-span-2">Enter a 6-digit hex color.</span>
       ) : null}
     </label>
@@ -449,12 +594,12 @@ function CustomPaletteControls({
   }
 
   return (
-    <div className={`${groupClass(barePanels)} @2xl:col-span-2`}>
+    <div className={groupClass(barePanels)}>
       <fieldset className="flex min-w-0 flex-col gap-4">
         <legend className={groupLegendClass}>Custom palette</legend>
         <p className={groupDescriptionClass}>
-          Choose the page, profile card, text, and outlined link colors. Text and links must stay
-          readable against their surfaces.
+          Choose the page, surface, text, and accent colors. Text and links must stay readable to
+          publish.
         </p>
         <div className={barePanels ? "grid gap-4" : "grid gap-4 sm:grid-cols-2"}>
           {customColorFields.map(([field, label]) => (
@@ -469,27 +614,34 @@ function CustomPaletteControls({
           ))}
         </div>
         {error ? (
-          <p className="text-sm font-medium text-tapit-danger" role="alert">
-            {error}
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-control bg-tapit-danger-soft p-3">
+            <p className="text-sm font-medium text-tapit-danger" role="alert">
+              {error}
+            </p>
+            <Button
+              onClick={() =>
+                onChange({
+                  ...copyCustomization(customization),
+                  customColors: makeProfileThemeColorsReadable(colors),
+                })
+              }
+              type="button"
+              variant="secondary"
+            >
+              Make colors readable
+            </Button>
+          </div>
         ) : null}
       </fieldset>
     </div>
   );
 }
 
-function CategoryErrorIndicator({
-  category,
-  errorId,
-}: {
-  category: ProfileCustomizationCategory;
-  errorId: string;
-}) {
+function TabErrorIndicator({ errorId }: { errorId: string }) {
   return (
     <span className="inline-flex items-center gap-1 text-xs font-semibold text-tapit-danger">
       <Icon className="size-4" name="warning" weight="bold" />
       <span id={errorId}>Needs attention</span>
-      <span className="sr-only"> in {categoryLabels[category]}</span>
     </span>
   );
 }
@@ -526,101 +678,79 @@ export function ProfileCustomizationEditor({
   onThemeChange,
   theme,
 }: ProfileCustomizationEditorProps) {
-  type CategoryFocusTarget = "panel" | "tab";
-  type CategorySelection = {
-    category: ProfileCustomizationCategory;
-    categoryFocusSequence: number;
-  };
-
   const baseId = useId();
-  const panelRefs = useRef<Partial<Record<ProfileCustomizationCategory, HTMLElement | null>>>({});
-  const tabRefs = useRef<Partial<Record<ProfileCustomizationCategory, HTMLButtonElement | null>>>(
-    {},
-  );
-  const focusTargetRef = useRef<CategoryFocusTarget | null>(null);
-  const handledCategoryFocusRequestRef = useRef(0);
-  const focusOverviewAfterTransitionRef = useRef(false);
-  const [categorySelection, setCategorySelection] = useState<CategorySelection>(() => ({
-    category: categoryFocusRequest?.category ?? "overview",
-    categoryFocusSequence: categoryFocusRequest?.sequence ?? 0,
+  const panelRefs = useRef<Partial<Record<ProfileCustomizationTab, HTMLElement | null>>>({});
+  const tabRefs = useRef<Partial<Record<ProfileCustomizationTab, HTMLButtonElement | null>>>({});
+  const focusPanelRef = useRef(false);
+  const handledFocusSequenceRef = useRef(0);
+  const [selection, setSelection] = useState(() => ({
+    tab: profileCustomizationTab(categoryFocusRequest?.category ?? "theme"),
+    sequence: categoryFocusRequest?.sequence ?? 0,
   }));
-  const [mediaErrorTarget, setMediaErrorTarget] = useState<"background" | "slideshow">(
-    "background",
-  );
   const selectedPreset: ProfileAppearancePreset =
     customization?.preset === "warm-studio" ? "warm-studio" : (theme ?? "paper");
-  const availableCategories: readonly ProfileCustomizationCategory[] = hasCardOwnerFeatures
-    ? PROFILE_CUSTOMIZATION_CATEGORIES
-    : PROFILE_CUSTOMIZATION_CATEGORIES.filter(
-        (category) => category === "overview" || category === "media" || category === "slideshow",
-      );
+  const themeDefaults = defaultProfileCustomizationForTheme(theme);
   const activeCustomization: ProfileCustomization =
-    customization?.preset === selectedPreset
-      ? customization
-      : {
-          ...DEFAULT_WARM_STUDIO_CUSTOMIZATION,
-          preset: selectedPreset,
-          ...(customization?.customColors ? { customColors: customization.customColors } : {}),
-        };
-  const requestedCategory =
-    categoryFocusRequest !== undefined &&
-    categorySelection.categoryFocusSequence !== categoryFocusRequest.sequence
-      ? categoryFocusRequest.category
-      : categorySelection.category;
-  const activeCategory = availableCategories.includes(requestedCategory)
-    ? requestedCategory
-    : "overview";
-  const mediaPanelIsActive = activeCategory === "media" || activeCategory === "slideshow";
-  const mediaPanelCategory = mediaPanelIsActive ? activeCategory : "media";
-  const mediaEditorSection = activeCategory === "slideshow" ? "slideshow" : "background";
-  const visibleMediaError = mediaErrorTarget === mediaEditorSection ? mediaError : undefined;
+    customization === undefined
+      ? themeDefaults
+      : customization.preset === selectedPreset
+        ? customization
+        : {
+            // A saved customization for another theme only contributes its content choices.
+            ...themeDefaults,
+            contentOrder: customization.contentOrder,
+            layoutOrder: customization.layoutOrder,
+            contactDisplay: customization.contactDisplay,
+            customColors: customization.customColors ?? themeDefaults.customColors,
+            section: customization.section,
+          };
+  const availableTabs: readonly ProfileCustomizationTab[] = hasCardOwnerFeatures
+    ? PROFILE_CUSTOMIZATION_TABS
+    : PROFILE_CUSTOMIZATION_TABS.filter((tab) => tab !== "style");
+  const requestedTab =
+    categoryFocusRequest !== undefined && selection.sequence !== categoryFocusRequest.sequence
+      ? profileCustomizationTab(categoryFocusRequest.category)
+      : selection.tab;
+  const activeTab = availableTabs.includes(requestedTab) ? requestedTab : "theme";
 
   useEffect(() => {
-    const focusTarget = focusTargetRef.current;
-    focusTargetRef.current = null;
-    if (focusTarget === "panel") panelRefs.current[activeCategory]?.focus();
-    return;
-  }, [activeCategory]);
+    if (!focusPanelRef.current) return;
+    focusPanelRef.current = false;
+    // The tab was just used, so its panel already starts in view.
+    panelRefs.current[activeTab]?.focus({ preventScroll: true });
+  }, [activeTab]);
 
   useEffect(() => {
     if (
       categoryFocusRequest === undefined ||
-      categoryFocusRequest.sequence <= handledCategoryFocusRequestRef.current ||
-      activeCategory !== categoryFocusRequest.category
+      categoryFocusRequest.sequence <= handledFocusSequenceRef.current ||
+      activeTab !== profileCustomizationTab(categoryFocusRequest.category)
     )
       return;
     const focusFrame = window.requestAnimationFrame(() => {
-      const panel = panelRefs.current[categoryFocusRequest.category];
+      const panel = panelRefs.current[activeTab];
       if (!panel) return;
-      panel.focus();
-      handledCategoryFocusRequestRef.current = categoryFocusRequest.sequence;
+      const section = panel.querySelector<HTMLElement>(
+        `[data-media-section="${categoryFocusRequest.category}"]`,
+      );
+      (section ?? panel).focus();
+      handledFocusSequenceRef.current = categoryFocusRequest.sequence;
     });
     return () => window.cancelAnimationFrame(focusFrame);
-  }, [activeCategory, categoryFocusRequest]);
+  }, [activeTab, categoryFocusRequest]);
 
-  useEffect(() => {
-    if (!focusOverviewAfterTransitionRef.current) return;
-    focusOverviewAfterTransitionRef.current = false;
-    panelRefs.current.overview?.focus();
-  }, [selectedPreset]);
-
-  const errorsFor = (category: ProfileCustomizationCategory) =>
-    errors.filter((error) => classifyProfileWorkspaceError(error) === category);
   const categoryErrors = Object.fromEntries(
-    PROFILE_CUSTOMIZATION_CATEGORIES.map((category) => [category, errorsFor(category)]),
+    PROFILE_CUSTOMIZATION_CATEGORIES.map((category) => [
+      category,
+      errors.filter((error) => classifyProfileWorkspaceError(error) === category),
+    ]),
   ) as Record<ProfileCustomizationCategory, string[]>;
-  const mediaCategoryErrors = categoryErrors.media.filter((error) => error !== mediaError);
-  const slideshowCategoryErrors = categoryErrors.slideshow.filter((error) => error !== mediaError);
-  const categoryHasErrors: Record<ProfileCustomizationCategory, boolean> = {
-    overview: categoryErrors.overview.length > 0,
-    identity: categoryErrors.identity.length > 0,
-    media:
-      categoryErrors.media.length > 0 || Boolean(mediaError && mediaErrorTarget === "background"),
-    slideshow:
-      categoryErrors.slideshow.length > 0 ||
-      Boolean(mediaError && mediaErrorTarget === "slideshow"),
-    layout: categoryErrors.layout.length > 0,
-  };
+  const tabHasErrors = (tab: ProfileCustomizationTab) =>
+    PROFILE_CUSTOMIZATION_CATEGORIES.some(
+      (category) =>
+        profileCustomizationTab(category) === tab && categoryErrors[category].length > 0,
+    ) ||
+    (tab === "layout" && Boolean(mediaError));
 
   function update(patch: Partial<ProfileCustomization>) {
     onChange(copyCustomization({ ...activeCustomization, ...patch }));
@@ -629,373 +759,388 @@ export function ProfileCustomizationEditor({
   const errorId = (name: string) => `${baseId}-${name}-error`;
   const findError = (...needles: string[]) =>
     errors.find((error) => needles.some((needle) => error.toLowerCase().includes(needle)));
-  const presetError = findError("profile customization preset");
-  const accentError = findError("profile customization accent");
-  const scaleError = findError("profile customization type scale");
-  const treatmentError = findError("profile customization link treatment");
-  const customColorError = findError(
-    "custom profile palette",
-    "custom profile text",
-    "custom profile accent",
-  );
-  const orderError = findError(
-    "profile customization content order",
-    "profile customization layout order",
-  );
-  const contactDisplayError = findError("profile customization contact display");
-  const identityColorError = (field: ProfileIdentityField) =>
-    field === "name"
-      ? findError("profile name color", "profile name custom color")
-      : findError("profile bio color", "profile bio custom color");
+  const styleError = (field: string) => findError(`profile customization ${field}`);
+  const presetError = findError("profile customization preset", "ready-made profile theme");
 
-  function setCategory(category: ProfileCustomizationCategory) {
-    setCategorySelection({
-      category,
-      categoryFocusSequence: categoryFocusRequest?.sequence ?? 0,
-    });
+  function selectTab(tab: ProfileCustomizationTab) {
+    setSelection({ tab, sequence: categoryFocusRequest?.sequence ?? 0 });
   }
 
   function handleTabKeyDown(
     event: ReactKeyboardEvent<HTMLButtonElement>,
-    category: ProfileCustomizationCategory,
+    tab: ProfileCustomizationTab,
   ) {
-    const enabledCategories = availableCategories;
-    const currentIndex = enabledCategories.indexOf(category);
-    if (currentIndex < 0) return;
+    const currentIndex = availableTabs.indexOf(tab);
+    const count = availableTabs.length;
+    const nextIndex = {
+      ArrowRight: (currentIndex + 1) % count,
+      ArrowLeft: (currentIndex - 1 + count) % count,
+      Home: 0,
+      End: count - 1,
+    }[event.key];
+    const nextTab = nextIndex === undefined ? undefined : availableTabs[nextIndex];
+    if (nextTab === undefined) return;
+    event.preventDefault();
+    selectTab(nextTab);
+    tabRefs.current[nextTab]?.focus();
+  }
 
-    let nextIndex = currentIndex;
-    const movesForward = event.key === "ArrowRight";
-    const movesBackward = event.key === "ArrowLeft";
-    if (movesForward) {
-      nextIndex = (currentIndex + 1) % enabledCategories.length;
-    } else if (movesBackward) {
-      nextIndex = (currentIndex - 1 + enabledCategories.length) % enabledCategories.length;
-    } else if (event.key === "Home") {
-      nextIndex = 0;
-    } else if (event.key === "End") {
-      nextIndex = enabledCategories.length - 1;
-    } else {
+  function handleTabClick(tab: ProfileCustomizationTab) {
+    if (activeTab === tab) {
+      panelRefs.current[tab]?.focus({ preventScroll: true });
       return;
     }
-
-    event.preventDefault();
-    const nextCategory = enabledCategories[nextIndex];
-    if (!nextCategory) return;
-    focusTargetRef.current = "tab";
-    setCategory(nextCategory);
-    tabRefs.current[nextCategory]?.focus();
+    focusPanelRef.current = true;
+    selectTab(tab);
   }
 
-  function handleTabClick(category: ProfileCustomizationCategory) {
-    focusTargetRef.current = "panel";
-    setCategory(category);
-    if (activeCategory === category) {
-      panelRefs.current[category]?.focus();
-      focusTargetRef.current = null;
-    }
-  }
-
-  function applyPreset(preset: ProfileAppearancePreset) {
-    setCategory("overview");
-    focusOverviewAfterTransitionRef.current = true;
+  function choosePreset(preset: ProfileAppearancePreset) {
+    if (preset === selectedPreset && hasCardOwnerFeatures) return;
+    const defaults = defaultProfileCustomizationForTheme(
+      preset === "warm-studio" ? "paper" : preset,
+    );
     onChange(
       hasCardOwnerFeatures
         ? copyCustomization({
-            ...activeCustomization,
+            // A theme replaces every colour and leaves the style and layout choices alone.
+            ...(customization === undefined ? defaults : activeCustomization),
             preset,
-            ...(preset === "custom"
-              ? { customColors: activeCustomization.customColors ?? DEFAULT_CUSTOM_PROFILE_COLORS }
-              : {}),
+            accent: defaults.accent,
+            accentColor: undefined,
+            identityColors: undefined,
+            customColors: activeCustomization.customColors ?? defaults.customColors,
           })
         : {
             ...defaultProfileCustomizationForTheme(
-              preset === "paper" || preset === "moss" || preset === "night" ? preset : "paper",
+              isReadyMadeProfileTheme(preset) ? preset : "paper",
             ),
             ...(activeCustomization.section === undefined
               ? {}
               : { section: activeCustomization.section }),
           },
     );
-    onThemeChange?.(preset === "warm-studio" ? "paper" : preset);
+    const nextTheme = preset === "warm-studio" ? "paper" : preset;
+    onThemeChange?.(
+      hasCardOwnerFeatures || isReadyMadeProfileTheme(nextTheme) ? nextTheme : "paper",
+    );
   }
 
-  function choosePreset(preset: ProfileAppearancePreset) {
-    if (preset === selectedPreset && hasCardOwnerFeatures) return;
-    applyPreset(preset);
-  }
+  // Card-owner choices can outlive the card, and they block saving until they are cleared.
+  const needsReadyMadeReset =
+    !hasCardOwnerFeatures &&
+    validateLimitedProfileContent({ links: [], theme, customization }).length > 0;
 
   const panelStackClass = barePanels ? "grid min-w-0 gap-4" : "grid min-w-0 gap-8";
-  const selectedPresetColors =
-    selectedPreset === "custom" && customization?.customColors
-      ? customization.customColors
-      : appearancePresets.find((preset) => preset.value === selectedPreset)?.colors;
-  const { coral, ink, jade } = IDENTITY_COLOR_PALETTE;
+  const pairedPanelClass = barePanels ? "grid gap-4 @2xl:grid-cols-2" : "grid gap-8";
+  const appearance = resolveProfileAppearance(activeCustomization);
+  const visibleThemes = PROFILE_THEMES.filter(
+    ({ value }) => hasCardOwnerFeatures || isReadyMadeProfileTheme(value),
+  );
+
+  const mediaPanel =
+    onMediaChange && onMediaUpload ? (
+      <div className={groupClass(barePanels)}>
+        <CategoryErrorList
+          errors={[...categoryErrors.media, ...categoryErrors.slideshow].filter(
+            (error) => error !== mediaError,
+          )}
+        />
+        <ProfileMediaEditor
+          barePanels={barePanels}
+          busy={mediaBusy}
+          error={mediaError}
+          hasCardOwnerFeatures={hasCardOwnerFeatures}
+          media={media}
+          onChange={onMediaChange}
+          onMediaErrorClear={onMediaErrorClear}
+          onMediaUploadCancel={onMediaUploadCancel}
+          onPendingPreviewChange={onMediaPendingPreviewChange}
+          onUpload={onMediaUpload}
+        />
+      </div>
+    ) : (
+      <Notice tone={mediaError ? "error" : "neutral"}>
+        {mediaError ? <span className="block">{mediaError}</span> : null}
+        <span>
+          Media controls are unavailable because both media change and upload handlers are required.
+        </span>
+      </Notice>
+    );
+
+  const panels: Record<ProfileCustomizationTab, ReactNode> = {
+    theme: (
+      <div className={panelStackClass}>
+        <div className={groupClass(barePanels)}>
+          <fieldset className="flex min-w-0 flex-col gap-4">
+            <legend className={groupLegendClass}>Theme</legend>
+            <p className={groupDescriptionClass}>
+              {hasCardOwnerFeatures
+                ? "A theme sets every color at once. Choices you make in Style and Layout stay."
+                : "Choose a ready-made look. Claim a card to change colors, fonts, and layout."}
+            </p>
+            {presetError ? (
+              <p
+                className="text-sm font-medium text-tapit-danger"
+                id={errorId("preset")}
+                role="alert"
+              >
+                {presetError}
+              </p>
+            ) : null}
+            {needsReadyMadeReset ? (
+              <Notice>
+                <p>
+                  Your draft uses options that need a card. Switch to a ready-made theme to save
+                  changes.
+                </p>
+                <Button
+                  className="mt-3"
+                  onClick={() => choosePreset(selectedPreset)}
+                  type="button"
+                  variant="secondary"
+                >
+                  Use a ready-made theme
+                </Button>
+              </Notice>
+            ) : null}
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(9rem,1fr))]">
+              {visibleThemes.map((option) => {
+                const palette = profilePaletteFor(option.value, activeCustomization.customColors);
+                return (
+                  <PresetRadio
+                    ariaDescribedBy={presetError ? errorId("preset") : undefined}
+                    checked={selectedPreset === option.value}
+                    colors={{
+                      canvas: palette.page,
+                      surface: palette.surface,
+                      ink: palette.ink,
+                      accent: palette.accent,
+                    }}
+                    description={option.description}
+                    disabled={option.value !== "warm-studio" && onThemeChange === undefined}
+                    key={option.value}
+                    label={option.label}
+                    name={`${baseId}-preset`}
+                    onChange={choosePreset}
+                    value={option.value}
+                  />
+                );
+              })}
+            </div>
+          </fieldset>
+        </div>
+        {hasCardOwnerFeatures ? (
+          <>
+            {selectedPreset === "custom" ? (
+              <CustomPaletteControls
+                barePanels={barePanels}
+                customization={activeCustomization}
+                error={findError(
+                  "custom profile palette",
+                  "custom profile text",
+                  "custom profile accent",
+                )}
+                onChange={onChange}
+              />
+            ) : null}
+            <ColorControls
+              accentError={findError("profile customization accent")}
+              barePanels={barePanels}
+              customization={activeCustomization}
+              errorFor={(field) => findError(`profile ${field} color`)}
+              onChange={onChange}
+              preset={selectedPreset}
+            />
+          </>
+        ) : null}
+      </div>
+    ),
+    style: (
+      <div className="@container">
+        <div className={pairedPanelClass}>
+          <ChoiceGroup
+            barePanels={barePanels}
+            error={styleError("font pairing")}
+            label="Fonts"
+            name={`${baseId}-font`}
+            onChange={(fontPairing) => update({ fontPairing })}
+            options={fontOptions}
+            value={appearance.fontPairing}
+          />
+          <ChoiceGroup
+            barePanels={barePanels}
+            error={styleError("link style")}
+            label="Links"
+            name={`${baseId}-link-style`}
+            onChange={(linkStyle) => update({ linkStyle })}
+            options={linkStyleOptions}
+            value={appearance.linkStyle}
+          />
+          <ChoiceGroup
+            barePanels={barePanels}
+            error={styleError("corner style")}
+            label="Corners"
+            name={`${baseId}-corners`}
+            onChange={(cornerStyle) => update({ cornerStyle })}
+            options={cornerOptions}
+            value={appearance.cornerStyle}
+          />
+          <ChoiceGroup
+            barePanels={barePanels}
+            error={styleError("photo shape")}
+            label="Photo shape"
+            name={`${baseId}-avatar`}
+            onChange={(avatarShape) => update({ avatarShape })}
+            options={avatarOptions}
+            value={appearance.avatarShape}
+          />
+          <ChoiceGroup
+            barePanels={barePanels}
+            error={styleError("type scale")}
+            label="Name size"
+            name={`${baseId}-scale`}
+            onChange={(typeScale) => update({ typeScale })}
+            options={[
+              { value: "compact", label: "Compact" },
+              { value: "comfortable", label: "Comfortable" },
+              { value: "editorial", label: "Editorial" },
+            ]}
+            value={activeCustomization.typeScale}
+          />
+          <ChoiceGroup
+            barePanels={barePanels}
+            error={styleError("link treatment")}
+            label="Save contact button"
+            name={`${baseId}-treatment`}
+            onChange={(linkTreatment) => update({ linkTreatment })}
+            options={[
+              { value: "filled", label: "Filled" },
+              { value: "outlined", label: "Text only" },
+            ]}
+            value={activeCustomization.linkTreatment}
+          />
+          <ChoiceGroup
+            barePanels={barePanels}
+            error={styleError("contact display")}
+            hint="Icons keep the top of your profile short."
+            label="Contact info"
+            name={`${baseId}-contact-display`}
+            onChange={(contactDisplay) => update({ contactDisplay })}
+            options={[
+              { value: "labels", label: "Icon + label" },
+              { value: "icons-circle", label: "Icons · circles" },
+              { value: "icons-soft-square", label: "Icons · soft squares" },
+            ]}
+            value={activeCustomization.contactDisplay ?? "labels"}
+          />
+        </div>
+      </div>
+    ),
+    layout: hasCardOwnerFeatures ? (
+      <div className={panelStackClass}>
+        <ChoiceGroup
+          barePanels={barePanels}
+          error={styleError("header alignment")}
+          label="Photo and name"
+          name={`${baseId}-align`}
+          onChange={(headerAlign) => update({ headerAlign })}
+          options={[
+            { value: "center", label: "Centered" },
+            { value: "left", label: "Left" },
+          ]}
+          value={appearance.headerAlign}
+        />
+        <ChoiceGroup
+          barePanels={barePanels}
+          error={styleError("banner style")}
+          hint={
+            media?.background
+              ? "Your background image is showing instead. Remove it to see the banner."
+              : "A background image replaces the banner."
+          }
+          label="Banner"
+          name={`${baseId}-banner`}
+          onChange={(bannerStyle) => update({ bannerStyle })}
+          options={bannerOptions}
+          value={appearance.bannerStyle}
+        />
+        {mediaPanel}
+        <div className={groupClass(barePanels)}>
+          <ProfileLayoutOrderEditor
+            barePanels={barePanels}
+            error={styleError("content order") ?? styleError("layout order")}
+            onChange={(layoutOrder) =>
+              update({
+                layoutOrder,
+                contentOrder:
+                  layoutOrder.indexOf("section") < layoutOrder.indexOf("links")
+                    ? "section-first"
+                    : "links-first",
+              })
+            }
+            value={
+              activeCustomization.layoutOrder ??
+              defaultProfileLayoutOrder(activeCustomization.contentOrder)
+            }
+          />
+        </div>
+      </div>
+    ) : (
+      <div className={panelStackClass}>{mediaPanel}</div>
+    ),
+  };
 
   return (
     <div className="grid min-w-0 gap-6">
       <nav
         aria-label="Customization categories"
         aria-orientation="horizontal"
-        className={`${segmentedClass(barePanels ? "white" : "soft")} min-w-0 max-w-full justify-self-start overflow-x-auto`}
+        className={`${segmentedClass(barePanels ? "white" : "soft")} min-w-0 max-w-full justify-self-start`}
         role="tablist"
       >
-        {availableCategories.map((category) => {
-          const selected = activeCategory === category;
-          const tabStatusId = `${baseId}-tab-${category}-status`;
+        {availableTabs.map((tab) => {
+          const selected = activeTab === tab;
+          const statusId = `${baseId}-tab-${tab}-status`;
+          const hasErrors = tabHasErrors(tab);
           return (
             <button
-              aria-controls={`${baseId}-panel-${category === "slideshow" ? "media" : category}`}
-              aria-describedby={categoryHasErrors[category] ? tabStatusId : undefined}
-              aria-label={categoryLabels[category]}
+              aria-controls={`${baseId}-panel-${tab}`}
+              aria-describedby={hasErrors ? statusId : undefined}
+              aria-label={tabLabels[tab]}
               aria-selected={selected}
               className={`${segmentedItemClass(selected)} shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-tapit-focus`}
-              id={`${baseId}-tab-${category}`}
-              key={category}
-              onClick={() => handleTabClick(category)}
-              onKeyDown={(event) => handleTabKeyDown(event, category)}
+              id={`${baseId}-tab-${tab}`}
+              key={tab}
+              onClick={() => handleTabClick(tab)}
+              onKeyDown={(event) => handleTabKeyDown(event, tab)}
               ref={(element) => {
-                tabRefs.current[category] = element;
+                tabRefs.current[tab] = element;
               }}
               role="tab"
               tabIndex={selected ? 0 : -1}
               type="button"
             >
-              <span>{categoryLabels[category]}</span>
-              {categoryHasErrors[category] ? (
-                <CategoryErrorIndicator category={category} errorId={tabStatusId} />
-              ) : null}
+              <span>{tabLabels[tab]}</span>
+              {hasErrors ? <TabErrorIndicator errorId={statusId} /> : null}
             </button>
           );
         })}
       </nav>
 
-      {PROFILE_CUSTOMIZATION_PANEL_CATEGORIES.map((category) => (
+      {availableTabs.map((tab) => (
         <section
-          aria-labelledby={`${baseId}-tab-${category === "media" ? mediaPanelCategory : category}`}
-          aria-label={`${categoryLabels[category === "media" ? mediaPanelCategory : category]} settings`}
+          aria-labelledby={`${baseId}-tab-${tab}`}
           className={`min-w-0 rounded-card outline-none focus-visible:ring-2 focus-visible:ring-tapit-accent focus-visible:ring-offset-4 ${barePanels ? "focus-visible:ring-offset-tapit-paper" : ""}`}
-          hidden={category === "media" ? !mediaPanelIsActive : activeCategory !== category}
-          id={`${baseId}-panel-${category}`}
-          key={category}
+          hidden={activeTab !== tab}
+          id={`${baseId}-panel-${tab}`}
+          key={tab}
           ref={(element) => {
-            panelRefs.current[category] = element;
-            if (category === "media") panelRefs.current.slideshow = element;
+            panelRefs.current[tab] = element;
           }}
           role="tabpanel"
           tabIndex={-1}
         >
-          {category === "overview" ? (
-            <div className={panelStackClass}>
-              <div className={groupClass(barePanels)}>
-                <fieldset className="flex min-w-0 flex-col gap-4">
-                  <legend className={groupLegendClass}>Profile preset</legend>
-                  <p className={groupDescriptionClass}>
-                    {hasCardOwnerFeatures
-                      ? "Presets set every colour at once. You can change any of them after."
-                      : "Choose a ready-to-use Paper, Moss, or Night appearance."}
-                  </p>
-                  {presetError ? (
-                    <p className="sr-only" id={errorId("preset")} role="alert">
-                      {presetError}
-                    </p>
-                  ) : null}
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                    {appearancePresets
-                      .filter(
-                        (preset) =>
-                          hasCardOwnerFeatures ||
-                          preset.value === "paper" ||
-                          preset.value === "moss" ||
-                          preset.value === "night",
-                      )
-                      .map((preset) => (
-                        <PresetRadio
-                          ariaDescribedBy={presetError ? errorId("preset") : undefined}
-                          checked={selectedPreset === preset.value}
-                          colors={
-                            preset.value === "custom" && customization?.customColors
-                              ? customization.customColors
-                              : preset.colors
-                          }
-                          description={preset.description}
-                          disabled={preset.value !== "warm-studio" && onThemeChange === undefined}
-                          key={preset.value}
-                          label={preset.label}
-                          name={`${baseId}-preset`}
-                          onChange={choosePreset}
-                          value={preset.value}
-                        />
-                      ))}
-                  </div>
-                </fieldset>
-              </div>
-              {hasCardOwnerFeatures ? (
-                <details className="group">
-                  <summary
-                    className={`flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 rounded-card px-6 py-4 text-base font-semibold text-tapit-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tapit-focus [&::-webkit-details-marker]:hidden ${
-                      barePanels ? "bg-tapit-surface shadow-card" : "bg-tapit-soft-surface"
-                    }`}
-                  >
-                    Fine tune
-                    <Icon
-                      className="size-4 text-tapit-muted transition-transform group-open:rotate-180"
-                      name="caretDown"
-                      weight="bold"
-                    />
-                  </summary>
-                  <div className="mt-4 @container">
-                    <div className={barePanels ? "grid gap-4 @2xl:grid-cols-2" : "grid gap-8"}>
-                      {selectedPreset === "custom" ? (
-                        <CustomPaletteControls
-                          barePanels={barePanels}
-                          customization={activeCustomization}
-                          error={customColorError}
-                          onChange={onChange}
-                        />
-                      ) : null}
-                      <ChoiceGroup
-                        barePanels={barePanels}
-                        error={accentError}
-                        label="Accent colour"
-                        name={`${baseId}-accent`}
-                        onChange={(value) => update({ accent: value })}
-                        options={
-                          selectedPreset === "custom"
-                            ? [
-                                ["ink", "Palette accent", selectedPresetColors?.accent],
-                                ["coral", "Coral", coral.name],
-                                ["jade", "Jade", jade.name],
-                              ]
-                            : [
-                                [
-                                  "jade",
-                                  selectedPreset === "warm-studio" ? "Jade" : "Preset accent",
-                                  selectedPresetColors?.accent,
-                                ],
-                                ["coral", "Coral", coral.name],
-                                ["ink", "Ink", ink.name],
-                              ]
-                        }
-                        value={activeCustomization.accent}
-                      />
-                      <ChoiceGroup
-                        barePanels={barePanels}
-                        error={scaleError}
-                        label="Type scale"
-                        name={`${baseId}-scale`}
-                        onChange={(value) => update({ typeScale: value })}
-                        options={[
-                          ["compact", "Compact"],
-                          ["comfortable", "Comfortable"],
-                          ["editorial", "Editorial"],
-                        ]}
-                        value={activeCustomization.typeScale}
-                      />
-                      <ChoiceGroup
-                        barePanels={barePanels}
-                        error={treatmentError}
-                        hint="Filled uses your accent colour."
-                        label="Save contact button"
-                        name={`${baseId}-treatment`}
-                        onChange={(value) => update({ linkTreatment: value })}
-                        options={[
-                          ["filled", "Filled"],
-                          ["outlined", "Outlined"],
-                        ]}
-                        value={activeCustomization.linkTreatment}
-                      />
-                    </div>
-                  </div>
-                </details>
-              ) : null}
-            </div>
-          ) : null}
-
-          {category === "identity" ? (
-            <IdentityColorControls
-              allowWhite={media?.background !== undefined || selectedPreset === "night"}
-              barePanels={barePanels}
-              customization={activeCustomization}
-              errorFor={identityColorError}
-              onChange={onChange}
-            />
-          ) : null}
-
-          {category === "media" ? (
-            <div className={panelStackClass}>
-              <CategoryErrorList
-                errors={
-                  activeCategory === "slideshow" ? slideshowCategoryErrors : mediaCategoryErrors
-                }
-              />
-              {onMediaChange && onMediaUpload ? (
-                <div className={groupClass(barePanels)}>
-                  <ProfileMediaEditor
-                    barePanels={barePanels}
-                    busy={mediaBusy}
-                    error={visibleMediaError}
-                    hasCardOwnerFeatures={hasCardOwnerFeatures}
-                    media={media}
-                    onChange={onMediaChange}
-                    onMediaErrorClear={onMediaErrorClear}
-                    onPendingPreviewChange={onMediaPendingPreviewChange}
-                    onMediaUploadCancel={onMediaUploadCancel}
-                    onUpload={(file, target) => {
-                      setMediaErrorTarget(target);
-                      return onMediaUpload(file, target);
-                    }}
-                    section={mediaEditorSection}
-                  />
-                </div>
-              ) : (
-                <Notice tone={visibleMediaError ? "error" : "neutral"}>
-                  {visibleMediaError ? <span className="block">{visibleMediaError}</span> : null}
-                  <span>
-                    Media controls are unavailable because both media change and upload handlers are
-                    required.
-                  </span>
-                </Notice>
-              )}
-            </div>
-          ) : null}
-
-          {category === "layout" ? (
-            <div className={panelStackClass}>
-              <div className={groupClass(barePanels)}>
-                <ProfileLayoutOrderEditor
-                  barePanels={barePanels}
-                  error={orderError}
-                  onChange={(layoutOrder) =>
-                    update({
-                      layoutOrder,
-                      contentOrder:
-                        layoutOrder.indexOf("section") < layoutOrder.indexOf("links")
-                          ? "section-first"
-                          : "links-first",
-                    })
-                  }
-                  value={
-                    activeCustomization.layoutOrder ??
-                    defaultProfileLayoutOrder(activeCustomization.contentOrder)
-                  }
-                />
-              </div>
-              <ChoiceGroup<ProfileContactDisplay>
-                barePanels={barePanels}
-                error={contactDisplayError}
-                hint="Icons keep the top of your profile short."
-                label="Contact info"
-                name={`${baseId}-contact-display`}
-                onChange={(value) => update({ contactDisplay: value })}
-                options={[
-                  ["labels", "Icon + label"],
-                  ["icons-circle", "Icons · circles"],
-                  ["icons-soft-square", "Icons · soft squares"],
-                ]}
-                value={activeCustomization.contactDisplay ?? "labels"}
-              />
-            </div>
-          ) : null}
+          {panels[tab]}
         </section>
       ))}
     </div>

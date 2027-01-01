@@ -140,7 +140,6 @@ function DemoCardResolver({
   }
   return (
     <PublicProfile
-      mobileLayout
       profile={projection}
       profileId={profile.id}
       profileUrl={`/${projection.slug}`}
@@ -257,7 +256,6 @@ function LiveCardResolver({
     !authLoading && isAuthenticated && matchesOwnedProfileQuery(ownedProfile, profile.id);
   return (
     <PublicProfile
-      mobileLayout
       onLinkClick={onLinkClick}
       onView={onView}
       profile={profile}

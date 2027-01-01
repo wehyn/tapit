@@ -235,7 +235,7 @@ function getPublishRequirements(issues: readonly PublicationIssue[]): PublishReq
           actionLabel: "Open Links",
         } satisfies PublishRequirement;
       case "customization":
-        return customize(classifyProfileWorkspaceError(issue.message) ?? "overview");
+        return customize(classifyProfileWorkspaceError(issue.message) ?? "theme");
       case "media":
         return customize(mediaRecoveryCategory([issue.message]));
     }
@@ -633,17 +633,11 @@ function DemoProfileEditor({
   const customizationEditor = (
     <div
       className={
-        draft.customization === undefined && view !== "customize"
-          ? "flex min-w-0 flex-col gap-4 rounded-card bg-tapit-surface p-6 shadow-card"
-          : "contents"
+        view === "customize"
+          ? "contents"
+          : "flex min-w-0 flex-col gap-4 rounded-card bg-tapit-surface p-6 shadow-card"
       }
     >
-      <h2
-        className="text-lg font-semibold tracking-tight text-tapit-ink"
-        hidden={draft.customization !== undefined}
-      >
-        Profile presets
-      </h2>
       <ProfileCustomizationEditor
         barePanels={view === "customize"}
         categoryFocusRequest={categoryFocusRequest}
@@ -666,6 +660,7 @@ function DemoProfileEditor({
   );
   return (
     <ProfileWorkspaceFrame
+      keepPreviewVisible={view === "customize"}
       controls={
         view === "profile" ? (
           <>
@@ -786,7 +781,7 @@ export function ProfileEditor({
 } = {}) {
   const [categoryFocusRequest, setCategoryFocusRequest] =
     useState<ProfileCustomizationFocusRequest>(() => ({
-      category: initialCustomizationCategory ?? "overview",
+      category: initialCustomizationCategory ?? "theme",
       sequence: initialCustomizationCategory === undefined ? 0 : 1,
     }));
   const previousInitialCategoryRef = useRef(initialCustomizationCategory);
@@ -799,7 +794,7 @@ export function ProfileEditor({
   useEffect(() => {
     if (previousInitialCategoryRef.current === initialCustomizationCategory) return;
     previousInitialCategoryRef.current = initialCustomizationCategory;
-    requestCategoryFocus(initialCustomizationCategory ?? "overview");
+    requestCategoryFocus(initialCustomizationCategory ?? "theme");
   }, [initialCustomizationCategory, requestCategoryFocus]);
   const onRequirementAction = useCallback(
     (requirement: PublishRequirement) => {
@@ -1366,17 +1361,11 @@ function LiveProfileEditorContent({
   const customizationEditor = (
     <div
       className={
-        currentDraft.customization === undefined && view !== "customize"
-          ? "flex min-w-0 flex-col gap-4 rounded-card bg-tapit-surface p-6 shadow-card"
-          : "contents"
+        view === "customize"
+          ? "contents"
+          : "flex min-w-0 flex-col gap-4 rounded-card bg-tapit-surface p-6 shadow-card"
       }
     >
-      <h2
-        className="text-lg font-semibold tracking-tight text-tapit-ink"
-        hidden={currentDraft.customization !== undefined}
-      >
-        Profile presets
-      </h2>
       <ProfileCustomizationEditor
         barePanels={view === "customize"}
         categoryFocusRequest={categoryFocusRequest}
@@ -1400,6 +1389,7 @@ function LiveProfileEditorContent({
 
   return (
     <ProfileWorkspaceFrame
+      keepPreviewVisible={view === "customize"}
       controls={
         view === "profile" ? (
           <>

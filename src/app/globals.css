@@ -21,42 +21,8 @@
   --tapit-focus: var(--tapit-accent);
   --tapit-shadow: 0 1px 2px rgb(27 36 51 / 0.04), 0 8px 24px rgb(27 36 51 / 0.05);
 
-  /* Public profile themes. "paper" is the core palette above. */
-  --tapit-moss-ink: #17352b;
-  --tapit-moss-muted: #4f6d5c;
-  --tapit-moss-surface: #f7fbf8;
-  --tapit-moss-paper: #e8f1eb;
-  --tapit-moss-soft-surface: #dcece2;
-  --tapit-moss-accent: #176b57;
-  --tapit-moss-accent-strong: #105543;
-  --tapit-moss-accent-foreground: #ffffff;
-  --tapit-night-ink: #f2f6f1;
-  --tapit-night-muted: #b7c9c0;
-  --tapit-night-surface: #22302b;
-  --tapit-night-paper: #17211f;
-  --tapit-night-soft-surface: #2d4239;
-  --tapit-night-accent: #7bc2a9;
-  --tapit-night-accent-strong: #a0dbc5;
-  --tapit-night-accent-foreground: #17211f;
-
-  /* Existing Warm Studio profile colors remain available to saved profiles. */
-  --tapit-warm-studio-page: #fbf6ef;
-  --tapit-warm-studio-ink: #2c2420;
-  --tapit-warm-studio-muted: #74665d;
-  --tapit-warm-studio-surface: #fffdf9;
+  /* Dark label behind white profile names. Theme palettes live in src/lib/profile-appearance.ts. */
   --tapit-warm-studio-identity: #26312c;
-  --tapit-warm-studio-coral: #b24f38;
-  --tapit-warm-studio-coral-strong: #963f2e;
-  --tapit-warm-studio-coral-ink: #a84431;
-  --tapit-warm-studio-coral-soft: #fff8f1;
-  --tapit-warm-studio-coral-hover: #ffede3;
-  --tapit-warm-studio-jade: #3e806d;
-  --tapit-warm-studio-jade-strong: #2e6958;
-  --tapit-warm-studio-jade-soft: #f2faf5;
-  --tapit-warm-studio-jade-hover: #e1f0ea;
-  --tapit-warm-studio-ink-strong: #17120f;
-  --tapit-warm-studio-ink-soft: #f8f4ef;
-  --tapit-warm-studio-ink-hover: #eee8e2;
 }
 
 @theme inline {
@@ -70,6 +36,7 @@
   --color-tapit-accent-text: var(--tapit-accent-strong);
   --color-tapit-accent-strong: var(--tapit-accent-strong);
   --color-tapit-accent-foreground: var(--tapit-accent-foreground);
+  --color-tapit-accent-hover: var(--tapit-accent-hover, var(--tapit-accent-strong));
   --color-tapit-accent-soft: var(--tapit-accent-soft);
   --color-tapit-warm: var(--tapit-warm);
   --color-tapit-success-soft: var(--tapit-success-soft);
@@ -79,44 +46,13 @@
   --color-tapit-danger: var(--tapit-danger);
   --color-tapit-danger-soft: var(--tapit-danger-soft);
   --color-tapit-focus: var(--tapit-focus);
-  --color-tapit-moss-ink: var(--tapit-moss-ink);
-  --color-tapit-moss-muted: var(--tapit-moss-muted);
-  --color-tapit-moss-surface: var(--tapit-moss-surface);
-  --color-tapit-moss-paper: var(--tapit-moss-paper);
-  --color-tapit-moss-soft-surface: var(--tapit-moss-soft-surface);
-  --color-tapit-moss-accent: var(--tapit-moss-accent);
-  --color-tapit-moss-accent-strong: var(--tapit-moss-accent-strong);
-  --color-tapit-moss-accent-foreground: var(--tapit-moss-accent-foreground);
-  --color-tapit-night-ink: var(--tapit-night-ink);
-  --color-tapit-night-muted: var(--tapit-night-muted);
-  --color-tapit-night-surface: var(--tapit-night-surface);
-  --color-tapit-night-paper: var(--tapit-night-paper);
-  --color-tapit-night-soft-surface: var(--tapit-night-soft-surface);
-  --color-tapit-night-accent: var(--tapit-night-accent);
-  --color-tapit-night-accent-strong: var(--tapit-night-accent-strong);
-  --color-tapit-night-accent-foreground: var(--tapit-night-accent-foreground);
-  --color-tapit-warm-studio-page: var(--tapit-warm-studio-page);
-  --color-tapit-warm-studio-ink: var(--tapit-warm-studio-ink);
-  --color-tapit-warm-studio-muted: var(--tapit-warm-studio-muted);
-  --color-tapit-warm-studio-surface: var(--tapit-warm-studio-surface);
   --color-tapit-warm-studio-identity: var(--tapit-warm-studio-identity);
-  --color-tapit-warm-studio-coral: var(--tapit-warm-studio-coral);
-  --color-tapit-warm-studio-coral-strong: var(--tapit-warm-studio-coral-strong);
-  --color-tapit-warm-studio-coral-ink: var(--tapit-warm-studio-coral-ink);
-  --color-tapit-warm-studio-coral-soft: var(--tapit-warm-studio-coral-soft);
-  --color-tapit-warm-studio-coral-hover: var(--tapit-warm-studio-coral-hover);
-  --color-tapit-warm-studio-jade: var(--tapit-warm-studio-jade);
-  --color-tapit-warm-studio-jade-strong: var(--tapit-warm-studio-jade-strong);
-  --color-tapit-warm-studio-jade-soft: var(--tapit-warm-studio-jade-soft);
-  --color-tapit-warm-studio-jade-hover: var(--tapit-warm-studio-jade-hover);
-  --color-tapit-warm-studio-ink-strong: var(--tapit-warm-studio-ink-strong);
-  --color-tapit-warm-studio-ink-soft: var(--tapit-warm-studio-ink-soft);
-  --color-tapit-warm-studio-ink-hover: var(--tapit-warm-studio-ink-hover);
 
-  /* Radius: 12 for controls and tiles, 20 for cards and sheets, rounded-full for pills. */
+  /* Radius: 12 for controls and tiles, 20 for cards and sheets, rounded-full for pills.
+     A public profile can override both through its corner style. */
   --radius-*: initial;
-  --radius-control: 12px;
-  --radius-card: 20px;
+  --radius-control: var(--tapit-radius-control, 12px);
+  --radius-card: var(--tapit-radius-card, 20px);
 
   /* Type: 12 / 14 / 16 / 20 / 28 / 40, and 56 for the landing hero. */
   --text-*: initial;
@@ -177,6 +113,11 @@ html {
   background: var(--tapit-paper);
   scroll-behavior: smooth;
   scroll-padding-top: 5.5rem;
+}
+
+/* Keeps focused controls clear of the sticky preview and the fixed draft actions. */
+html:has([data-compact-preview]) {
+  scroll-padding: 264px 0 148px;
 }
 
 .text-tapit-accent {
@@ -252,6 +193,11 @@ body {
 @layer components {
   .tapit-image-outline {
     box-shadow: var(--tapit-image-shadow, var(--tapit-shadow));
+  }
+
+  /* Customer-chosen outline links. An inset shadow keeps every link style the same size. */
+  .tapit-profile-outline {
+    box-shadow: inset 0 0 0 1.5px var(--tapit-accent-strong);
   }
 
   .tapit-google-button {

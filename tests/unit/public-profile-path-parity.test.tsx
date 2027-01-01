@@ -49,6 +49,20 @@ function configureLegacyProfile(theme: "moss" | "night") {
   profile.published.customization = undefined;
 }
 
+/** Reads the colour a Tapit utility resolves to inside the profile that contains `element`. */
+function tokenColor(element: Element | null | undefined, kind: "bg" | "text") {
+  const root = element?.closest<HTMLElement>(".tapit-profile-entry");
+  if (!element || !root) throw new Error("The element is not inside a profile.");
+  const utility = [...element.classList].find((name) => name.startsWith(`${kind}-tapit-`));
+  if (utility === undefined) return undefined;
+  const role = utility.slice(`${kind}-tapit-`.length);
+  const value = root.style.getPropertyValue(
+    `--tapit-${role === "accent-text" ? "accent-strong" : role}`,
+  );
+  if (value === "") throw new Error(`${utility} has no colour on this profile.`);
+  return value;
+}
+
 describe("published demo profile paths", () => {
   beforeEach(() => {
     pathMocks.state = createDefaultDemoState();
@@ -105,7 +119,9 @@ describe("published demo profile paths", () => {
         contact: contact.getAttribute("href"),
         background: background.querySelector("p.sr-only")?.textContent,
         slide: slide.getAttribute("alt") ?? slide.getAttribute("aria-label"),
-        marker: marker.className,
+        className: marker.className,
+        variables: marker.getAttribute("style"),
+        pageColor: tokenColor(marker, "bg"),
         disclosure: disclosure.getAttribute("aria-expanded"),
       };
       view.unmount();
@@ -118,8 +134,8 @@ describe("published demo profile paths", () => {
       background: "Published demo backdrop",
       slide: "Published demo slide",
       disclosure: "false",
+      pageColor: "#fbf6ef",
     });
-    expect(paths[0]?.marker).toContain("bg-tapit-warm-studio-page");
   });
 
   it("keeps an active unclaimed card unavailable when its owner is inactive", () => {
@@ -187,54 +203,60 @@ describe("published demo profile paths", () => {
 
     expect(paths[0]).toEqual(paths[1]);
     expect(paths[0]).toEqual({
-      heading: "color: rgb(62, 128, 109);",
+      heading: "color: rgb(60, 123, 105);",
       bio: "color: rgb(168, 68, 49);",
     });
   });
 
-  it.each(["moss", "night"] as const)(
+  it.each([
+    [
+      "moss",
+      {
+        page: "#e8f1eb",
+        ink: "#17352b",
+        surface: "#f7fbf8",
+        accent: "#176b57",
+        onAccent: "#ffffff",
+      },
+    ],
+    [
+      "night",
+      {
+        page: "#17211f",
+        ink: "#f2f6f1",
+        surface: "#22302b",
+        accent: "#7bc2a9",
+        onAccent: "#17211f",
+      },
+    ],
+  ] as const)(
     "preserves the populated legacy %s profile through direct and card paths",
-    (theme) => {
-      for (const path of ["direct", "card"] as const) {
+    (theme, colors) => {
+      const markup = (["direct", "card"] as const).map((path) => {
         configureLegacyProfile(theme);
         const view = renderPublishedPath(path);
         const main = screen.getByRole("main");
-        const panel = main.querySelector("section");
-        const links = screen.getByRole("list", { name: "Profile links" });
-        const paperToken =
-          theme === "moss" ? "var(--tapit-moss-paper)" : "var(--tapit-night-paper)";
-        const inkToken = theme === "moss" ? "var(--tapit-moss-ink)" : "var(--tapit-night-ink)";
+        const link = screen.getByRole("link", { name: "LinkedIn" });
+        const saveContact = screen.getByRole("button", { name: "Save contact" });
 
-        expect(main).toHaveClass("bg-tapit-paper", "text-tapit-ink", "px-0", "py-0");
-        expect(main.style.getPropertyValue("--tapit-paper")).toBe(paperToken);
-        expect(main.style.getPropertyValue("--tapit-ink")).toBe(inkToken);
-        expect(panel).toHaveClass(
-          "overflow-hidden",
-          "rounded-none",
-          "border-0",
-          "shadow-none",
-          "bg-transparent",
-        );
-        expect(links).toHaveClass("gap-2");
-        expect(links.parentElement?.parentElement?.parentElement).toHaveClass("mt-0", "gap-4");
-        expect(screen.getByRole("link", { name: "LinkedIn" })).toHaveClass(
-          "rounded-control",
-          "bg-tapit-surface",
-          "shadow-card",
-        );
-        expect(screen.getByRole("link", { name: "LinkedIn" })).not.toHaveClass("border");
-        expect(screen.getByRole("button", { name: "Save contact" })).toHaveClass(
-          "h-11",
-          "rounded-control",
-          "bg-tapit-accent",
-        );
-        expect(screen.getByRole("button", { name: "Save contact" })).toBeVisible();
+        expect(tokenColor(main, "bg")).toBe(colors.page);
+        expect(tokenColor(main, "text")).toBe(colors.ink);
+        expect(screen.getByRole("list", { name: "Profile links" })).toContainElement(link);
+        expect(tokenColor(link, "bg")).toBe(colors.surface);
+        expect(tokenColor(link, "text")).toBe(colors.ink);
+        expect(link).not.toHaveClass("border");
+        expect(saveContact).toBeVisible();
+        expect(tokenColor(saveContact, "bg")).toBe(colors.accent);
+        expect(tokenColor(saveContact, "text")).toBe(colors.onAccent);
         const contactActions = screen.getByRole("navigation", { name: "Contact actions" });
         expect(contactActions).toBeVisible();
         expect(contactActions.querySelector('a[href="mailto:mara@example.test"]')).not.toBeNull();
 
+        const html = main.outerHTML.replace(/_r_[0-9a-z]+_/g, "generated-id");
         view.unmount();
-      }
+        return html;
+      });
+      expect(markup[0]).toBe(markup[1]);
     },
   );
 

@@ -1,9 +1,12 @@
+/** The three tabs on the Customize screen. */
+export const PROFILE_CUSTOMIZATION_TABS = ["theme", "style", "layout"] as const;
+export type ProfileCustomizationTab = (typeof PROFILE_CUSTOMIZATION_TABS)[number];
+
+/** Places a link or an error can point to: a tab, or a media section inside Layout. */
 export const PROFILE_CUSTOMIZATION_CATEGORIES = [
-  "overview",
-  "identity",
+  ...PROFILE_CUSTOMIZATION_TABS,
   "media",
   "slideshow",
-  "layout",
 ] as const;
 
 export type ProfileCustomizationCategory = (typeof PROFILE_CUSTOMIZATION_CATEGORIES)[number];
@@ -12,21 +15,53 @@ export type ProfileCustomizationFocusRequest = {
   sequence: number;
 };
 
+/** Section names used by links from before the tabs were regrouped. */
+const LEGACY_CATEGORIES: Record<string, ProfileCustomizationCategory> = {
+  overview: "theme",
+  identity: "theme",
+};
+
+export function parseProfileCustomizationCategory(
+  value: unknown,
+): ProfileCustomizationCategory | undefined {
+  if (typeof value !== "string") return undefined;
+  return (
+    PROFILE_CUSTOMIZATION_CATEGORIES.find((category) => category === value) ??
+    (Object.hasOwn(LEGACY_CATEGORIES, value) ? LEGACY_CATEGORIES[value] : undefined)
+  );
+}
+
+export function profileCustomizationTab(
+  category: ProfileCustomizationCategory,
+): ProfileCustomizationTab {
+  return category === "media" || category === "slideshow" ? "layout" : category;
+}
+
 const MARKERS: Record<ProfileCustomizationCategory, readonly string[]> = {
-  overview: [
+  theme: [
     "profile customization preset",
     "profile customization accent",
-    "profile customization type scale",
-    "profile customization link treatment",
+    "ready-made profile theme",
     "custom profile palette",
     "custom profile text",
     "custom profile accent",
-  ],
-  identity: [
     "profile name color",
-    "profile name custom color",
     "profile bio color",
-    "profile bio custom color",
+  ],
+  style: [
+    "profile customization type scale",
+    "profile customization font pairing",
+    "profile customization link treatment",
+    "profile customization link style",
+    "profile customization corner style",
+    "profile customization photo shape",
+    "profile customization contact display",
+  ],
+  layout: [
+    "profile customization content order",
+    "profile customization layout order",
+    "profile customization banner style",
+    "profile customization header alignment",
   ],
   media: [
     "profile media",
@@ -36,11 +71,6 @@ const MARKERS: Record<ProfileCustomizationCategory, readonly string[]> = {
     "background vertical position",
   ],
   slideshow: ["media autoplay", "slideshow"],
-  layout: [
-    "profile customization content order",
-    "profile customization layout order",
-    "profile customization contact display",
-  ],
 };
 
 function includesMarker(error: string, markers: readonly string[]): boolean {

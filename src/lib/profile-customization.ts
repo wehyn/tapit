@@ -1,5 +1,8 @@
+import { ensureContrast, isDarkSurface, isHexColor, meetsContrast, mixHex } from "./color-contrast";
+
 export type ProfileAccent = "coral" | "jade" | "ink";
-export type ProfileIdentityColorPreset = "default" | "coral" | "jade" | "ink";
+export const PROFILE_IDENTITY_COLOR_PRESETS = ["default", "coral", "jade", "ink"] as const;
+export type ProfileIdentityColorPreset = (typeof PROFILE_IDENTITY_COLOR_PRESETS)[number];
 export type ProfileIdentityColor =
   { kind: "preset"; value: ProfileIdentityColorPreset } | { kind: "custom"; hex: string };
 export type ProfileIdentityField = "name" | "bio";
@@ -7,11 +10,27 @@ export interface ProfileIdentityColors {
   name?: ProfileIdentityColor;
   bio?: ProfileIdentityColor;
 }
-export interface ProfileIdentityColorValidationOptions {
-  allowWhite?: boolean;
+
+/** Themes any customer can use. They set every colour and need no other choices. */
+export const READY_MADE_PROFILE_THEMES = [
+  "paper",
+  "moss",
+  "lagoon",
+  "sandstone",
+  "blush",
+  "night",
+  "midnight",
+  "obsidian",
+] as const;
+export type ReadyMadeProfileTheme = (typeof READY_MADE_PROFILE_THEMES)[number];
+export type ProfileAppearanceTheme = ReadyMadeProfileTheme | "custom";
+export type ProfileAppearancePreset = ProfileAppearanceTheme | "warm-studio";
+
+export function isReadyMadeProfileTheme(value: unknown): value is ReadyMadeProfileTheme {
+  return READY_MADE_PROFILE_THEMES.includes(value as ReadyMadeProfileTheme);
 }
-export type ProfileAppearanceTheme = "paper" | "moss" | "night" | "custom";
-export interface ProfileCustomizationValidationOptions extends ProfileIdentityColorValidationOptions {
+
+export interface ProfileCustomizationValidationOptions {
   activeTheme?: ProfileAppearanceTheme;
   allowInvalidCustomPaletteContrast?: boolean;
 }
@@ -22,13 +41,35 @@ export const PROFILE_LAYOUT_BLOCKS = ["slideshow", "links", "section"] as const;
 export type ProfileLayoutBlock = (typeof PROFILE_LAYOUT_BLOCKS)[number];
 export type ProfileLayoutOrder = ProfileLayoutBlock[];
 export type ProfileContactDisplay = "labels" | "icons-circle" | "icons-soft-square";
+/** Style choices added after launch. Each is optional, so older profiles stay valid. */
+export const PROFILE_STYLE_OPTIONS = {
+  fontPairing: ["sans", "serif-heading", "serif", "mono-heading"],
+  linkStyle: ["card", "tint", "solid", "outline", "plain"],
+  cornerStyle: ["sharp", "soft", "round"],
+  bannerStyle: ["tiles", "gradient", "solid", "none"],
+  avatarShape: ["circle", "rounded", "square"],
+  headerAlign: ["center", "left"],
+} as const;
+export type ProfileStyleField = keyof typeof PROFILE_STYLE_OPTIONS;
+export type ProfileStyleChoices = {
+  [Field in ProfileStyleField]?: (typeof PROFILE_STYLE_OPTIONS)[Field][number];
+};
+export type ProfileFontPairing = NonNullable<ProfileStyleChoices["fontPairing"]>;
+export type ProfileLinkStyle = NonNullable<ProfileStyleChoices["linkStyle"]>;
+export type ProfileCornerStyle = NonNullable<ProfileStyleChoices["cornerStyle"]>;
+export type ProfileBannerStyle = NonNullable<ProfileStyleChoices["bannerStyle"]>;
+export type ProfileAvatarShape = NonNullable<ProfileStyleChoices["avatarShape"]>;
+export type ProfileHeaderAlign = NonNullable<ProfileStyleChoices["headerAlign"]>;
+export const PROFILE_STYLE_FIELDS = Object.keys(PROFILE_STYLE_OPTIONS) as ProfileStyleField[];
+
 export interface ProfileThemeColors {
   canvas: string;
   surface: string;
   ink: string;
   accent: string;
 }
-export const CUSTOM_PROFILE_ACCENT_SOFT_SURFACE_PERCENT = 88;
+/** How much accent is mixed into a surface to make its soft tint. */
+export const ACCENT_SOFT_AMOUNT = 0.12;
 
 export type ProfileSection =
   { kind: "about"; body: string } | { kind: "services"; body: string; items?: string[] };
@@ -39,9 +80,11 @@ export interface ContactAction {
   label: "Email" | "Phone" | "Website";
 }
 
-export interface ProfileCustomization {
-  preset: ProfileAppearanceTheme | "warm-studio";
+export interface ProfileCustomization extends ProfileStyleChoices {
+  preset: ProfileAppearancePreset;
   accent: ProfileAccent;
+  /** Any accent colour. Takes priority over `accent` except on the Custom palette. */
+  accentColor?: string;
   typeScale: ProfileTypeScale;
   linkTreatment: ProfileLinkTreatment;
   contentOrder: ProfileContentOrder;
@@ -52,15 +95,7 @@ export interface ProfileCustomization {
   section?: ProfileSection;
 }
 
-export interface ResolvedProfileAppearance {
-  mode: "legacy" | "themed" | "warm-studio" | "custom";
-  accent: ProfileAccent;
-  typeScale: ProfileTypeScale;
-  linkTreatment: ProfileLinkTreatment;
-  nameColor: string;
-  bioColor: string;
-  customColors?: ProfileThemeColors;
-}
+export const DEFAULT_PROFILE_CONTACT_DISPLAY: ProfileContactDisplay = "icons-soft-square";
 
 export const DEFAULT_CUSTOM_PROFILE_COLORS: ProfileThemeColors = {
   canvas: "#f4f6fa",
@@ -75,6 +110,7 @@ export const DEFAULT_CUSTOM_PROFILE_CUSTOMIZATION: ProfileCustomization = {
   typeScale: "comfortable",
   linkTreatment: "outlined",
   contentOrder: "links-first",
+  contactDisplay: DEFAULT_PROFILE_CONTACT_DISPLAY,
   customColors: DEFAULT_CUSTOM_PROFILE_COLORS,
 };
 
@@ -84,7 +120,7 @@ export const DEFAULT_WARM_STUDIO_CUSTOMIZATION: ProfileCustomization = {
   typeScale: "comfortable",
   linkTreatment: "filled",
   contentOrder: "links-first",
-  contactDisplay: "labels",
+  contactDisplay: DEFAULT_PROFILE_CONTACT_DISPLAY,
 };
 
 export function defaultProfileCustomizationForTheme(
@@ -129,6 +165,8 @@ export function normalizeProfileCustomization(
     section: undefined,
     identityColors: undefined,
     contactDisplay: undefined,
+    accentColor: undefined,
+    ...Object.fromEntries(PROFILE_STYLE_FIELDS.map((field) => [field, undefined])),
   };
   if (
     validateProfileCustomization(baseCustomization as unknown as ProfileCustomization, {
@@ -148,7 +186,9 @@ export function normalizeProfileCustomization(
       ? [...value.layoutOrder]
       : defaultProfileLayoutOrder(value.contentOrder as ProfileContentOrder),
     contactDisplay: normalizeContactDisplay(value.contactDisplay),
+    ...normalizeStyleChoices(value),
   };
+  if (isHexColor(value.accentColor)) normalized.accentColor = value.accentColor.toLowerCase();
   const customColors = normalizeProfileThemeColors(value.customColors);
   if (customColors !== undefined) normalized.customColors = customColors;
   const identityColors = normalizeIdentityColors(value.identityColors);
@@ -169,88 +209,20 @@ export function normalizeProfileCustomization(
   return normalized;
 }
 
-export function resolveProfileAppearance(
-  customization: ProfileCustomization | undefined,
-  theme?: ProfileAppearanceTheme,
-): ResolvedProfileAppearance {
-  if (customization === undefined) {
-    return {
-      mode: "legacy",
-      accent: "coral",
-      typeScale: "comfortable",
-      linkTreatment: "filled",
-      nameColor: IDENTITY_COLOR_DEFAULTS.name,
-      bioColor: IDENTITY_COLOR_DEFAULTS.bio,
-    };
-  }
-
-  const value = isRecord(customization) ? customization : undefined;
-  if (
-    (value?.preset === "paper" || value?.preset === "moss" || value?.preset === "night") &&
-    (theme === undefined || theme === value.preset)
-  ) {
-    return {
-      mode: "themed",
-      accent: value.accent as ProfileAccent,
-      typeScale: value.typeScale as ProfileTypeScale,
-      linkTreatment: value.linkTreatment as ProfileLinkTreatment,
-      nameColor: resolveProfileIdentityColor(value.identityColors, "name"),
-      bioColor: resolveProfileIdentityColor(value.identityColors, "bio"),
-    };
-  }
-  if (value?.preset === "custom") {
-    if (theme !== undefined && theme !== "custom") {
-      return {
-        mode: "legacy",
-        accent: "coral",
-        typeScale: "comfortable",
-        linkTreatment: "outlined",
-        nameColor: IDENTITY_COLOR_DEFAULTS.name,
-        bioColor: IDENTITY_COLOR_DEFAULTS.bio,
-      };
-    }
-    return {
-      mode: "custom",
-      accent: value.accent as ProfileAccent,
-      typeScale: value.typeScale as ProfileTypeScale,
-      linkTreatment: value.linkTreatment as ProfileLinkTreatment,
-      nameColor: resolveProfileIdentityColor(value.identityColors, "name"),
-      bioColor: resolveProfileIdentityColor(value.identityColors, "bio"),
-      customColors:
-        normalizeProfileThemeColors(value.customColors) ?? DEFAULT_CUSTOM_PROFILE_COLORS,
-    };
-  }
-  if (value?.preset !== "warm-studio") {
-    return {
-      mode: "legacy",
-      accent: "coral",
-      typeScale: "comfortable",
-      linkTreatment: "filled",
-      nameColor: IDENTITY_COLOR_DEFAULTS.name,
-      bioColor: IDENTITY_COLOR_DEFAULTS.bio,
-    };
-  }
-  return {
-    mode: "warm-studio",
-    accent:
-      value?.preset === "warm-studio" && PROFILE_ACCENTS.has(value.accent as ProfileAccent)
-        ? (value.accent as ProfileAccent)
-        : DEFAULT_WARM_STUDIO_CUSTOMIZATION.accent,
-    typeScale:
-      value?.preset === "warm-studio" &&
-      PROFILE_TYPE_SCALES.has(value.typeScale as ProfileTypeScale)
-        ? (value.typeScale as ProfileTypeScale)
-        : DEFAULT_WARM_STUDIO_CUSTOMIZATION.typeScale,
-    linkTreatment:
-      value?.preset === "warm-studio" &&
-      PROFILE_LINK_TREATMENTS.has(value.linkTreatment as ProfileLinkTreatment)
-        ? (value.linkTreatment as ProfileLinkTreatment)
-        : DEFAULT_WARM_STUDIO_CUSTOMIZATION.linkTreatment,
-    nameColor: resolveProfileIdentityColor(value?.identityColors, "name"),
-    bioColor: resolveProfileIdentityColor(value?.identityColors, "bio"),
-  };
+function isStyleChoice(field: ProfileStyleField, value: unknown): boolean {
+  return (PROFILE_STYLE_OPTIONS[field] as readonly unknown[]).includes(value);
 }
 
+function normalizeStyleChoices(value: Record<string, unknown>): ProfileStyleChoices {
+  return Object.fromEntries(
+    PROFILE_STYLE_FIELDS.filter((field) => isStyleChoice(field, value[field])).map((field) => [
+      field,
+      value[field],
+    ]),
+  );
+}
+
+const PROFILE_PRESETS = new Set<unknown>([...READY_MADE_PROFILE_THEMES, "warm-studio", "custom"]);
 const PROFILE_ACCENTS = new Set<ProfileAccent>(["coral", "jade", "ink"]);
 const PROFILE_TYPE_SCALES = new Set<ProfileTypeScale>(["compact", "comfortable", "editorial"]);
 const PROFILE_LINK_TREATMENTS = new Set<ProfileLinkTreatment>(["filled", "outlined"]);
@@ -260,23 +232,17 @@ const PROFILE_CONTACT_DISPLAYS = new Set<ProfileContactDisplay>([
   "icons-circle",
   "icons-soft-square",
 ]);
-export const PROFILE_IDENTITY_COLOR_PRESETS = [
-  "default",
-  "coral",
-  "jade",
-  "ink",
-] as const satisfies readonly ProfileIdentityColorPreset[];
 const PROFILE_IDENTITY_COLOR_PRESET_SET = new Set<ProfileIdentityColorPreset>(
   PROFILE_IDENTITY_COLOR_PRESETS,
 );
-export const IDENTITY_COLOR_DEFAULTS = { name: "#2c2420", bio: "#74665d" } as const;
-export const IDENTITY_COLOR_PALETTE = {
-  default: IDENTITY_COLOR_DEFAULTS,
-  coral: { name: "#a84431", bio: "#a84431" },
-  jade: { name: "#3e806d", bio: "#3e806d" },
-  ink: { name: "#2c2420", bio: "#2c2420" },
-} as const;
-const IDENTITY_SURFACES = ["#fbf6ef", "#fffdf9"] as const;
+export const PROFILE_STYLE_FIELD_LABELS: Record<ProfileStyleField, string> = {
+  fontPairing: "Font pairing",
+  linkStyle: "Link style",
+  cornerStyle: "Corner style",
+  bannerStyle: "Banner style",
+  avatarShape: "Photo shape",
+  headerAlign: "Header alignment",
+};
 const PROFILE_THEME_COLOR_FIELDS = [
   "canvas",
   "surface",
@@ -288,30 +254,18 @@ function profileThemeColorsShapeErrors(value: unknown): string[] {
   if (
     !isRecord(value) ||
     Object.keys(value).length !== PROFILE_THEME_COLOR_FIELDS.length ||
-    PROFILE_THEME_COLOR_FIELDS.some((field) => !isProfileIdentityHex(value[field]))
+    PROFILE_THEME_COLOR_FIELDS.some((field) => !isHexColor(value[field]))
   ) {
     return ["The custom profile palette contains an invalid color."];
   }
   return [];
 }
 
-function customProfileAccentSoftSurface(surface: string, accent: string): string {
-  const surfaceWeight = CUSTOM_PROFILE_ACCENT_SOFT_SURFACE_PERCENT / 100;
-  const accentWeight = 1 - surfaceWeight;
-  const channels = [1, 3, 5].map((index) =>
-    Math.round(
-      parseInt(surface.slice(index, index + 2), 16) * surfaceWeight +
-        parseInt(accent.slice(index, index + 2), 16) * accentWeight,
-    ),
-  );
-  return `#${channels.map((channel) => channel.toString(16).padStart(2, "0")).join("")}`;
-}
-
 function profileThemeColorsErrors(value: unknown, includeContrast = true): string[] {
   const shapeErrors = profileThemeColorsShapeErrors(value);
   if (shapeErrors.length > 0 || !includeContrast || !isRecord(value)) return shapeErrors;
   const colors = value as unknown as ProfileThemeColors;
-  const accentSoftSurface = customProfileAccentSoftSurface(colors.surface, colors.accent);
+  const accentSoftSurface = mixHex(colors.surface, colors.accent, ACCENT_SOFT_AMOUNT);
   if (
     ![colors.canvas, colors.surface, accentSoftSurface].every((surface) =>
       meetsContrast(colors.ink, surface),
@@ -329,6 +283,28 @@ function profileThemeColorsErrors(value: unknown, includeContrast = true): strin
 
 export function validateProfileThemeColors(value: unknown): string[] {
   return profileThemeColorsErrors(value);
+}
+
+/** Moves a custom palette only as far as it needs to become readable. */
+export function makeProfileThemeColorsReadable(colors: ProfileThemeColors): ProfileThemeColors {
+  const pole = isDarkSurface(colors.surface) ? "#000000" : "#ffffff";
+  for (let step = 0; step <= 10; step += 1) {
+    const canvas = mixHex(colors.canvas, pole, step / 10);
+    const surface = mixHex(colors.surface, pole, step / 10);
+    let accent = colors.accent;
+    // The soft surface is tinted by the accent, so both move together.
+    for (let pass = 0; pass < 4; pass += 1) {
+      accent = ensureContrast(accent, [surface, mixHex(surface, accent, ACCENT_SOFT_AMOUNT)]);
+    }
+    const ink = ensureContrast(colors.ink, [
+      canvas,
+      surface,
+      mixHex(surface, accent, ACCENT_SOFT_AMOUNT),
+    ]);
+    const candidate = { canvas, surface, ink, accent };
+    if (validateProfileThemeColors(candidate).length === 0) return candidate;
+  }
+  return DEFAULT_CUSTOM_PROFILE_COLORS;
 }
 
 function normalizeProfileThemeColors(value: unknown): ProfileThemeColors | undefined {
@@ -385,28 +361,6 @@ function sectionErrors(section: unknown): string[] {
   return errors;
 }
 
-export function isProfileIdentityHex(value: unknown): value is string {
-  return typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value);
-}
-
-function relativeLuminance(hex: string): number {
-  const channels = [1, 3, 5].map((index) => parseInt(hex.slice(index, index + 2), 16) / 255);
-  const linear = channels.map((channel) =>
-    channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4,
-  );
-  return 0.2126 * (linear[0] ?? 0) + 0.7152 * (linear[1] ?? 0) + 0.0722 * (linear[2] ?? 0);
-}
-
-function meetsContrast(color: string, surface: string): boolean {
-  const colorLuminance = relativeLuminance(color);
-  const surfaceLuminance = relativeLuminance(surface);
-  return (
-    (Math.max(colorLuminance, surfaceLuminance) + 0.05) /
-      (Math.min(colorLuminance, surfaceLuminance) + 0.05) >=
-    4.5
-  );
-}
-
 function identityColorError(field: ProfileIdentityField): string {
   return field === "name"
     ? "The profile name color is invalid."
@@ -426,45 +380,19 @@ function identityColorValue(value: unknown): ProfileIdentityColor | undefined {
     isRecord(value) &&
     Object.keys(value).length === 2 &&
     value.kind === "custom" &&
-    isProfileIdentityHex(value.hex)
+    isHexColor(value.hex)
   ) {
     return { kind: "custom", hex: value.hex.toLowerCase() };
   }
   return undefined;
 }
 
-function identityColorErrors(
-  field: ProfileIdentityField,
-  value: unknown,
-  options: ProfileIdentityColorValidationOptions,
-): string[] {
-  if (value === undefined) return [];
-  const parsed = identityColorValue(value);
-  if (parsed === undefined) return [identityColorError(field)];
-  if (parsed.kind === "custom" && options.allowWhite && parsed.hex === "#ffffff") return [];
-  if (
-    parsed.kind === "custom" &&
-    !IDENTITY_SURFACES.every((surface) => meetsContrast(parsed.hex, surface))
-  ) {
-    return [
-      field === "name"
-        ? "The profile name custom color does not meet contrast requirements."
-        : "The profile bio custom color does not meet contrast requirements.",
-    ];
-  }
-  return [];
-}
-
-function identityColorsErrors(
-  value: unknown,
-  options: ProfileIdentityColorValidationOptions,
-): string[] {
+function identityColorsErrors(value: unknown): string[] {
   if (value === undefined) return [];
   if (!isRecord(value)) return [identityColorError("name"), identityColorError("bio")];
-  const errors = [
-    ...identityColorErrors("name", value.name, options),
-    ...identityColorErrors("bio", value.bio, options),
-  ];
+  const errors = (["name", "bio"] as const)
+    .filter((field) => value[field] !== undefined && identityColorValue(value[field]) === undefined)
+    .map(identityColorError);
   for (const key of Object.keys(value)) {
     if (key !== "name" && key !== "bio") errors.push(identityColorError("name"));
   }
@@ -482,26 +410,6 @@ function normalizeIdentityColors(value: unknown): ProfileIdentityColors | undefi
   return Object.keys(normalized).length === 0 ? undefined : normalized;
 }
 
-export function resolveProfileIdentityColor(value: unknown, field: ProfileIdentityField): string {
-  const parsed = isRecord(value) ? identityColorValue(value[field]) : undefined;
-  if (parsed === undefined) return IDENTITY_COLOR_DEFAULTS[field];
-  return parsed.kind === "custom" ? parsed.hex : IDENTITY_COLOR_PALETTE[parsed.value][field];
-}
-
-export function validateProfileIdentityColor(
-  field: ProfileIdentityField,
-  hex: unknown,
-  options: ProfileIdentityColorValidationOptions = {},
-): string | undefined {
-  if (!isProfileIdentityHex(hex)) return identityColorError(field);
-  if (options.allowWhite && hex.toLowerCase() === "#ffffff") return undefined;
-  return IDENTITY_SURFACES.every((surface) => meetsContrast(hex, surface))
-    ? undefined
-    : field === "name"
-      ? "The profile name custom color does not meet contrast requirements."
-      : "The profile bio custom color does not meet contrast requirements.";
-}
-
 /** Returns publication-blocking customization errors. */
 export function validateProfileCustomization(
   customization: ProfileCustomization | undefined,
@@ -510,11 +418,19 @@ export function validateProfileCustomization(
   if (customization === undefined) return [];
   const value: Record<string, unknown> = isRecord(customization) ? customization : {};
   const errors: string[] = [];
-  if (!["paper", "moss", "night", "warm-studio", "custom"].includes(value.preset as string)) {
+  if (!PROFILE_PRESETS.has(value.preset)) {
     errors.push("The profile customization preset is invalid.");
   }
   if (!PROFILE_ACCENTS.has(value.accent as ProfileAccent))
     errors.push("The profile customization accent is invalid.");
+  if (value.accentColor !== undefined && !isHexColor(value.accentColor))
+    errors.push("The profile customization accent color is invalid.");
+  for (const field of PROFILE_STYLE_FIELDS) {
+    if (value[field] !== undefined && !isStyleChoice(field, value[field]))
+      errors.push(
+        `The profile customization ${PROFILE_STYLE_FIELD_LABELS[field].toLowerCase()} is invalid.`,
+      );
+  }
   if (!PROFILE_TYPE_SCALES.has(value.typeScale as ProfileTypeScale))
     errors.push("The profile customization type scale is invalid.");
   if (!PROFILE_LINK_TREATMENTS.has(value.linkTreatment as ProfileLinkTreatment))
@@ -541,7 +457,7 @@ export function validateProfileCustomization(
       ...profileThemeColorsErrors(value.customColors, !options.allowInvalidCustomPaletteContrast),
     );
   }
-  errors.push(...identityColorsErrors(value.identityColors, options));
+  errors.push(...identityColorsErrors(value.identityColors));
   if (value.section !== undefined) errors.push(...sectionErrors(value.section));
   return errors;
 }

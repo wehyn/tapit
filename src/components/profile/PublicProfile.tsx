@@ -4,20 +4,23 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
-import type { PublicProfileProjection } from "@/lib/domain";
-import type { ProfileTheme } from "@/lib/demo/fixtures";
+import type { ProfileTheme, PublicProfileProjection } from "@/lib/domain";
 import { buildVCard } from "@/lib/vcard";
 import type { VCardPhoto } from "@/lib/vcard";
 import { Icon } from "@/components/ui/Icon";
 import {
-  CUSTOM_PROFILE_ACCENT_SOFT_SURFACE_PERCENT,
-  DEFAULT_CUSTOM_PROFILE_COLORS,
-  defaultProfileLayoutOrder,
+  PROFILE_FONT_FAMILIES,
+  profileAppearanceVariables,
+  resolveProfileAppearance,
+  type ResolvedProfileAppearance,
+} from "@/lib/profile-appearance";
+import {
   getAutomaticContactActions,
   normalizeProfileCustomization,
-  resolveProfileAppearance,
+  type ProfileAvatarShape,
   type ProfileLayoutBlock,
-  type ProfileThemeColors,
+  type ProfileLinkStyle,
+  type ProfileTypeScale,
 } from "@/lib/profile-customization";
 import { ProfileContactStrip } from "./ProfileContactStrip";
 import { ProfileMediaSurface } from "./ProfileMediaSurface";
@@ -27,78 +30,65 @@ import { ProfileSectionDisclosure } from "./ProfileSectionDisclosure";
 const MAX_VCARD_PHOTO_BYTES = 5 * 1024 * 1024;
 const MAX_VCARD_PHOTO_PIXELS = 16_000_000;
 
-type ProfileThemeCSSProperties = CSSProperties & Record<`--tapit-${string}`, string>;
-
-// Shadow-only image edges vanish on dark surfaces, so they get a light hairline.
-const DARK_SURFACE_IMAGE_SHADOW = "0 0 0 1px rgb(255 255 255 / 0.1), var(--tapit-shadow)";
-
-const profileThemeStyles: Record<
-  Exclude<ProfileTheme, "paper" | "custom">,
-  ProfileThemeCSSProperties
-> = {
-  moss: {
-    "--tapit-ink": "var(--tapit-moss-ink)",
-    "--tapit-muted": "var(--tapit-moss-muted)",
-    "--tapit-surface": "var(--tapit-moss-surface)",
-    "--tapit-paper": "var(--tapit-moss-paper)",
-    "--tapit-soft-surface": "var(--tapit-moss-soft-surface)",
-    "--tapit-line": "var(--tapit-moss-soft-surface)",
-    "--tapit-accent": "var(--tapit-moss-accent)",
-    "--tapit-accent-strong": "var(--tapit-moss-accent-strong)",
-    "--tapit-accent-foreground": "var(--tapit-moss-accent-foreground)",
-    "--tapit-accent-soft": "var(--tapit-moss-soft-surface)",
-    "--tapit-focus": "var(--tapit-moss-accent)",
-  },
-  night: {
-    "--tapit-ink": "var(--tapit-night-ink)",
-    "--tapit-muted": "var(--tapit-night-muted)",
-    "--tapit-surface": "var(--tapit-night-surface)",
-    "--tapit-paper": "var(--tapit-night-paper)",
-    "--tapit-soft-surface": "var(--tapit-night-soft-surface)",
-    "--tapit-line": "var(--tapit-night-soft-surface)",
-    "--tapit-accent": "var(--tapit-night-accent)",
-    "--tapit-accent-strong": "var(--tapit-night-accent-strong)",
-    "--tapit-accent-foreground": "var(--tapit-night-accent-foreground)",
-    "--tapit-accent-soft": "var(--tapit-night-soft-surface)",
-    "--tapit-focus": "var(--tapit-night-accent-strong)",
-    "--tapit-image-shadow": DARK_SURFACE_IMAGE_SHADOW,
-  },
+const nameSizeClasses: Record<ProfileTypeScale, string> = {
+  compact: "text-lg",
+  comfortable: "text-xl",
+  editorial: "text-2xl",
 };
 
-function customProfileThemeStyles(colors: ProfileThemeColors): ProfileThemeCSSProperties {
-  const accentSoftSurface = `color-mix(in srgb, ${colors.surface} ${CUSTOM_PROFILE_ACCENT_SOFT_SURFACE_PERCENT}%, ${colors.accent})`;
-  return {
-    "--tapit-ink": colors.ink,
-    "--tapit-muted": colors.ink,
-    "--tapit-surface": colors.surface,
-    "--tapit-paper": colors.canvas,
-    "--tapit-soft-surface": accentSoftSurface,
-    "--tapit-line": `color-mix(in srgb, ${colors.ink} 16%, ${colors.surface})`,
-    "--tapit-accent": colors.accent,
-    "--tapit-accent-strong": colors.accent,
-    "--tapit-accent-foreground": readableTextOn(colors.accent),
-    "--tapit-accent-soft": accentSoftSurface,
-    "--tapit-focus": colors.accent,
-    ...(readableTextOn(colors.surface) === "white"
-      ? { "--tapit-image-shadow": DARK_SURFACE_IMAGE_SHADOW }
-      : {}),
-  };
-}
+const linkStyleClasses: Record<ProfileLinkStyle, string> = {
+  card: "bg-tapit-surface text-tapit-ink shadow-card hover:bg-tapit-soft-surface",
+  tint: "bg-tapit-accent-soft text-tapit-ink hover:bg-tapit-soft-surface",
+  solid: "bg-tapit-accent text-tapit-accent-foreground hover:bg-tapit-accent-hover",
+  outline: "tapit-profile-outline bg-transparent text-tapit-accent-text hover:bg-tapit-accent-soft",
+  plain: "bg-transparent text-tapit-accent-text hover:bg-tapit-accent-soft",
+};
 
-function readableTextOn(hex: string): string {
-  const channels = [1, 3, 5].map((index) => {
-    const channel = parseInt(hex.slice(index, index + 2), 16) / 255;
-    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-  });
-  const luminance =
-    (channels[0] ?? 0) * 0.2126 + (channels[1] ?? 0) * 0.7152 + (channels[2] ?? 0) * 0.0722;
-  return luminance > 0.179 ? "var(--tapit-night-paper)" : "white";
-}
+const avatarRadius: Record<ProfileAvatarShape, string> = {
+  circle: "9999px",
+  rounded: "28px",
+  square: "4px",
+};
 
-function identityColorForTheme(color: string, theme: ProfileTheme): string {
-  return theme === "night" && color.toLowerCase() !== "#ffffff"
-    ? `color-mix(in srgb, ${color} 35%, white)`
-    : color;
+// White text on a light page keeps its own dark label.
+const identityLabelClasses =
+  "box-decoration-clone rounded-control bg-tapit-warm-studio-identity px-2 py-1 shadow-card";
+
+const actionLinkClasses =
+  "inline-flex min-h-11 items-center gap-2 rounded-control bg-tapit-surface px-3 text-sm font-semibold text-tapit-ink shadow-card transition-colors hover:bg-tapit-soft-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tapit-focus";
+
+function ProfileBanner({ appearance }: { appearance: ResolvedProfileAppearance }) {
+  const { bannerStyle, colors } = appearance;
+  if (bannerStyle === "none") return <div aria-hidden="true" className="h-24" />;
+  if (bannerStyle === "tiles") {
+    return (
+      <div aria-hidden="true" className="grid h-[180px] grid-cols-3 gap-1 p-1">
+        {colors.banner.map((backgroundColor, index) => (
+          <span
+            key={index}
+            // Pill corners would turn the tall tiles into ovals.
+            style={{
+              backgroundColor,
+              borderRadius: "min(var(--tapit-radius-control), var(--tapit-radius-card))",
+            }}
+          />
+        ))}
+      </div>
+    );
+  }
+  return (
+    <div
+      aria-hidden="true"
+      className="h-[180px]"
+      style={
+        bannerStyle === "solid"
+          ? { backgroundColor: colors.accent }
+          : {
+              backgroundImage: `linear-gradient(135deg, ${colors.accent}, ${colors.banner[2]} 60%, ${colors.accentSoft})`,
+            }
+      }
+    />
+  );
 }
 
 async function convertWebPToPng(image: Blob): Promise<Blob> {
@@ -199,8 +189,6 @@ export function PublicProfile({
   claimHref,
   footerLinkTarget,
   preview = false,
-  mobileLayout = false,
-  fitPhonePreviewContent = false,
   theme: themeOverride,
   trackClicks = true,
   trackView = true,
@@ -213,9 +201,8 @@ export function PublicProfile({
   showOwnerShortcut?: boolean;
   claimHref?: string;
   footerLinkTarget?: "_self" | "_blank";
+  /** Embeds the live layout in a flex column instead of rendering it as the page. */
   preview?: boolean;
-  mobileLayout?: boolean;
-  fitPhonePreviewContent?: boolean;
   theme?: ProfileTheme;
   trackClicks?: boolean;
   trackView?: boolean;
@@ -232,25 +219,10 @@ export function PublicProfile({
   const selectedTheme = themeOverride ?? profile.theme;
   const customization = normalizeProfileCustomization(profile.customization, selectedTheme);
   const appearance = resolveProfileAppearance(customization, selectedTheme);
-  const warmStudio = appearance.mode === "warm-studio";
-  const customTheme = appearance.mode === "custom";
-  const configured = appearance.mode !== "legacy";
-  const accentOverride =
-    configured && !warmStudio && !customTheme
-      ? appearance.accent === "coral"
-        ? "var(--tapit-warm-studio-coral-ink)"
-        : appearance.accent === "ink"
-          ? "var(--tapit-warm-studio-ink)"
-          : undefined
-      : undefined;
   const media = profile.media;
   const background = media?.background;
-  const phonePreview = preview || mobileLayout;
-  const publicMobileLayout = mobileLayout && !preview;
-  const compactPhonePreview = phonePreview && fitPhonePreviewContent;
-  const wideProfile = !phonePreview;
-  const centerIdentity = phonePreview;
-  const theme = selectedTheme === "custom" && !customTheme ? "paper" : selectedTheme;
+  const leftAligned = appearance.headerAlign === "left";
+  const fonts = PROFILE_FONT_FAMILIES[appearance.fontPairing];
   void profileUrl;
   const automaticContactActions = getAutomaticContactActions(profile);
   const hasVCardContactAction = automaticContactActions.some(
@@ -263,126 +235,6 @@ export function PublicProfile({
   const [contactError, setContactError] = useState("");
   const links = profile.links;
   const section = customization?.section;
-  const themeClasses = {
-    paper: {
-      page: "bg-tapit-paper text-tapit-ink",
-      panel: "bg-tapit-surface",
-      link: "bg-tapit-surface shadow-card hover:bg-tapit-soft-surface",
-      muted: "text-tapit-muted",
-    },
-    moss: {
-      page: "bg-tapit-paper text-tapit-ink",
-      panel: "bg-tapit-surface",
-      link: "bg-tapit-surface shadow-card hover:bg-tapit-soft-surface",
-      muted: "text-tapit-muted",
-    },
-    night: {
-      page: "bg-tapit-paper text-tapit-ink",
-      panel: "bg-tapit-surface",
-      link: "bg-tapit-surface shadow-card hover:bg-tapit-soft-surface",
-      muted: "text-tapit-muted",
-    },
-    custom: {
-      page: "bg-tapit-paper text-tapit-ink",
-      panel: "bg-tapit-surface",
-      link: "bg-transparent text-tapit-accent hover:bg-tapit-accent-soft",
-      muted: "text-tapit-muted",
-    },
-  }[theme];
-  const previewPageClasses = {
-    paper: "bg-transparent text-tapit-ink",
-    moss: "bg-transparent text-tapit-ink",
-    night: "bg-transparent text-tapit-ink",
-    custom: "bg-transparent text-tapit-ink",
-  }[theme];
-  const warmAccent = {
-    coral: {
-      solid: "bg-tapit-warm-studio-coral text-white hover:bg-tapit-warm-studio-coral-strong",
-      outlined:
-        "bg-transparent text-tapit-warm-studio-coral-ink hover:bg-tapit-warm-studio-coral-hover",
-      soft: "bg-tapit-warm-studio-coral-soft hover:bg-tapit-warm-studio-coral-hover",
-      avatar: "bg-tapit-warm-studio-coral-hover text-tapit-warm-studio-coral-ink",
-      arrow: "group-hover:text-tapit-warm-studio-coral-ink",
-    },
-    jade: {
-      solid: "bg-tapit-warm-studio-jade text-white hover:bg-tapit-warm-studio-jade-strong",
-      outlined:
-        "bg-transparent text-tapit-warm-studio-jade-strong hover:bg-tapit-warm-studio-jade-hover",
-      soft: "bg-tapit-warm-studio-jade-soft hover:bg-tapit-warm-studio-jade-hover",
-      avatar: "bg-tapit-warm-studio-jade-hover text-tapit-warm-studio-jade",
-      arrow: "group-hover:text-tapit-warm-studio-jade-strong",
-    },
-    ink: {
-      solid: "bg-tapit-warm-studio-ink text-white hover:bg-tapit-warm-studio-ink-strong",
-      outlined: "bg-transparent text-tapit-warm-studio-ink hover:bg-tapit-warm-studio-ink-hover",
-      soft: "bg-tapit-warm-studio-ink-soft hover:bg-tapit-warm-studio-ink-hover",
-      avatar: "bg-tapit-warm-studio-ink-hover text-tapit-warm-studio-ink",
-      arrow: "group-hover:text-tapit-warm-studio-ink",
-    },
-  }[appearance.accent];
-  const pageClasses = warmStudio
-    ? "bg-tapit-warm-studio-page text-tapit-warm-studio-ink"
-    : themeClasses.page;
-  const panelClasses = warmStudio
-    ? phonePreview
-      ? "bg-tapit-warm-studio-surface"
-      : preview
-        ? "bg-tapit-warm-studio-surface"
-        : "sm:bg-tapit-warm-studio-surface"
-    : themeClasses.panel;
-  const mutedClasses = warmStudio ? "text-tapit-warm-studio-muted" : themeClasses.muted;
-  const linkClasses =
-    publicMobileLayout && !warmStudio
-      ? "bg-tapit-surface text-tapit-ink hover:bg-tapit-soft-surface"
-      : warmStudio
-        ? warmAccent.outlined
-        : themeClasses.link;
-  const typeScaleClasses =
-    configured && appearance.typeScale === "compact"
-      ? phonePreview
-        ? compactPhonePreview
-          ? "text-lg"
-          : "text-xl"
-        : "text-xl sm:text-xl"
-      : configured && appearance.typeScale === "editorial"
-        ? phonePreview
-          ? compactPhonePreview
-            ? "text-xl"
-            : "text-2xl"
-          : "text-2xl sm:text-2xl"
-        : configured
-          ? phonePreview
-            ? compactPhonePreview
-              ? "text-lg"
-              : "text-xl"
-            : "text-xl sm:text-2xl"
-          : phonePreview
-            ? "text-xl"
-            : "text-xl sm:text-2xl";
-  const profileContentMargin = publicMobileLayout
-    ? "mt-0"
-    : phonePreview
-      ? warmStudio
-        ? compactPhonePreview
-          ? "mt-3"
-          : "mt-6"
-        : compactPhonePreview
-          ? "mt-4"
-          : "mt-8"
-      : preview
-        ? warmStudio
-          ? "mt-4"
-          : "mt-6"
-        : warmStudio
-          ? "mt-6"
-          : "mt-8";
-  const profileLinkGap = phonePreview
-    ? compactPhonePreview || publicMobileLayout
-      ? "gap-2"
-      : "gap-3"
-    : !preview
-      ? "gap-3"
-      : "gap-2";
   async function saveContact() {
     if (savingContact) return;
     setSavingContact(true);
@@ -425,31 +277,11 @@ export function PublicProfile({
       link.icon !== undefined && Object.prototype.hasOwnProperty.call(linkIcons, link.icon)
         ? (link.icon as keyof typeof linkIcons)
         : "link";
-    const iconName = linkIcons[iconKey];
-    const arrowClasses = warmStudio
-      ? `${warmAccent.arrow} text-current/80`
-      : publicMobileLayout
-        ? "text-current/80"
-        : `group-hover:text-tapit-accent ${mutedClasses}`;
-    const publicMobileLink = publicMobileLayout && !warmStudio;
-    const sizeClasses = publicMobileLink
-      ? "min-h-11 px-4 py-2 text-sm"
-      : compactPhonePreview
-        ? "min-h-11 px-4 py-2 text-xs"
-        : phonePreview
-          ? "min-h-11 px-4 py-2 text-sm"
-          : preview
-            ? "min-h-11 px-4 py-2 text-sm"
-            : "min-h-11 px-4 py-2 text-sm";
-    const toneClasses = publicMobileLink
-      ? customTheme
-        ? "bg-transparent text-tapit-accent hover:bg-tapit-accent-soft"
-        : "bg-tapit-surface text-tapit-ink shadow-card hover:bg-tapit-soft-surface"
-      : linkClasses;
+    const icon = <Icon aria-hidden="true" name={linkIcons[iconKey]} size={20} />;
     return (
       <li key={link.id}>
         <a
-          className={`group flex items-center justify-between rounded-control font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tapit-focus ${sizeClasses} ${toneClasses}`}
+          className={`flex min-h-11 items-center justify-between rounded-control px-4 py-2 text-sm font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tapit-focus ${linkStyleClasses[appearance.linkStyle]}`}
           data-icon={iconKey}
           href={link.destination}
           onClick={() => {
@@ -458,122 +290,85 @@ export function PublicProfile({
           rel="noreferrer"
           target="_blank"
         >
-          <span className={`flex min-w-0 items-center ${publicMobileLink ? "gap-3" : "gap-2"}`}>
-            <span
-              className={
-                publicMobileLink
-                  ? "grid size-9 shrink-0 place-items-center rounded-control bg-tapit-accent-soft text-tapit-accent-strong"
-                  : ""
-              }
-            >
-              <Icon
-                aria-hidden="true"
-                name={iconName}
-                size={compactPhonePreview ? 16 : phonePreview || !preview ? 20 : 18}
-              />
-            </span>
-            <span className="break-words text-left">{link.label}</span>
+          <span
+            className={`flex min-w-0 items-center ${appearance.linkIconTile ? "gap-3" : "gap-2"}`}
+          >
+            {appearance.linkIconTile ? (
+              <span
+                className={`grid size-9 shrink-0 place-items-center rounded-control text-tapit-accent-text ${appearance.linkStyle === "tint" ? "bg-tapit-surface" : "bg-tapit-accent-soft"}`}
+              >
+                {icon}
+              </span>
+            ) : (
+              <span className="shrink-0">{icon}</span>
+            )}
+            <span className="min-w-0 wrap-anywhere text-left">{link.label}</span>
           </span>
-          <Icon
-            aria-hidden="true"
-            className={`transition-colors duration-150 ${arrowClasses}`}
-            name="arrowUpRight"
-            size={compactPhonePreview ? 15 : phonePreview || !preview ? 19 : 17}
-          />
+          <Icon aria-hidden="true" className="shrink-0" name="arrowUpRight" size={19} />
         </a>
       </li>
     );
   }
-  const disclosure = section ? (
-    <ProfileSectionDisclosure section={section} className={mutedClasses} />
-  ) : null;
   const saveContactAction = canSaveContact ? (
-    <button
-      className={`${publicMobileLayout ? "h-11 px-3" : compactPhonePreview ? "mt-4 h-11 px-4 text-xs scroll-mb-24" : "mt-4 h-11 px-4 text-sm"} inline-flex w-full items-center justify-center gap-2 rounded-control font-semibold transition-colors duration-150 ${warmStudio ? (appearance.linkTreatment === "outlined" ? warmAccent.outlined : warmAccent.solid) : (configured && appearance.linkTreatment === "outlined") || (!configured && customTheme) ? "bg-transparent text-tapit-accent hover:bg-tapit-accent-soft" : "bg-tapit-accent text-tapit-accent-foreground hover:bg-tapit-accent-strong"}`}
-      onClick={saveContact}
-      disabled={savingContact}
-      type="button"
-    >
-      <Icon aria-hidden="true" name="download" size={compactPhonePreview ? 16 : 19} />
-      {savingContact ? "Preparing contact..." : "Save contact"}
-    </button>
+    <div className="grid gap-2">
+      <button
+        className={`inline-flex h-11 w-full items-center justify-center gap-2 rounded-control px-3 font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tapit-focus focus-visible:ring-offset-2 focus-visible:ring-offset-tapit-paper ${linkStyleClasses[appearance.linkTreatment === "outlined" ? "plain" : "solid"]}`}
+        onClick={saveContact}
+        disabled={savingContact}
+        type="button"
+      >
+        <Icon aria-hidden="true" name="download" size={19} />
+        {savingContact ? "Preparing contact..." : "Save contact"}
+      </button>
+      {contactError ? (
+        <p className="text-center text-sm text-tapit-danger" role="alert">
+          {contactError}
+        </p>
+      ) : null}
+    </div>
   ) : null;
-  const whiteIdentityText =
-    "box-decoration-clone rounded-control bg-tapit-warm-studio-identity px-2 py-1 shadow-card";
-  const whiteName = warmStudio && appearance.nameColor.toLowerCase() === "#ffffff";
-  const whiteBio = warmStudio && appearance.bioColor.toLowerCase() === "#ffffff";
-  const nameIdentityText = whiteName ? whiteIdentityText : undefined;
-  const bioIdentityText = whiteBio ? whiteIdentityText : undefined;
+  const NameHeading = preview ? "h2" : "h1";
+  const avatarClasses = "size-[104px] ring-4 ring-tapit-paper";
+  const avatarStyle = { borderRadius: avatarRadius[appearance.avatarShape] };
   const identity = (
-    <div className="grid min-w-0 gap-1">
+    <div className="grid min-w-0 gap-4">
       <div
-        className={`flex min-w-0 flex-col ${centerIdentity ? "items-center text-center" : "items-center text-center sm:flex-row sm:items-start sm:gap-6 sm:text-left"}`}
+        className={`flex min-w-0 flex-col gap-4 ${leftAligned ? "items-start text-left" : "items-center text-center"}`}
       >
         {profile.imageUrl ? (
           <img
             alt={`${profile.name} profile`}
-            className={`${publicMobileLayout ? "size-[104px] ring-4 ring-tapit-paper shadow-image" : compactPhonePreview ? "size-16 ring-4 ring-white shadow-image" : phonePreview ? "size-20" : "size-20 sm:size-24"} rounded-full object-cover tapit-image-outline`}
+            className={`${avatarClasses} object-cover shadow-image tapit-image-outline`}
             height={96}
             src={profile.imageUrl}
             srcSet={profile.imageSrcSet}
-            sizes={
-              profile.imageSrcSet
-                ? compactPhonePreview
-                  ? "64px"
-                  : phonePreview
-                    ? publicMobileLayout
-                      ? "104px"
-                      : "80px"
-                    : "(min-width: 640px) 96px, 80px"
-                : undefined
-            }
+            sizes={profile.imageSrcSet ? "104px" : undefined}
+            style={avatarStyle}
             width={96}
           />
         ) : (
           <div
             aria-hidden="true"
-            className={`${publicMobileLayout ? "size-[104px] text-xl ring-4 ring-tapit-paper shadow-card" : compactPhonePreview ? "size-16 text-xl" : phonePreview ? "size-20 text-xl" : "size-20 text-xl sm:size-24"} grid place-items-center rounded-full font-semibold ${warmStudio ? warmAccent.avatar : publicMobileLayout ? "bg-tapit-accent text-white" : "bg-tapit-accent-soft text-tapit-accent"}`}
+            className={`${avatarClasses} grid place-items-center text-xl font-semibold shadow-card ${appearance.theme === "warm-studio" ? "bg-tapit-accent-soft text-tapit-accent-text" : "bg-tapit-accent text-tapit-accent-foreground"}`}
+            style={avatarStyle}
           >
             {profile.name.slice(0, 1).toUpperCase()}
           </div>
         )}
-        <div
-          className={`min-w-0 max-w-full ${compactPhonePreview ? "mt-3" : publicMobileLayout ? "mt-4" : phonePreview ? "mt-4" : preview ? "mt-4" : "mt-4 sm:mt-0"}`}
-        >
-          {preview ? (
-            <h2
-              className={`${typeScaleClasses} max-w-full break-words font-semibold leading-tight tracking-tight`}
-              style={
-                warmStudio || customization?.identityColors?.name
-                  ? { color: identityColorForTheme(appearance.nameColor, selectedTheme) }
-                  : undefined
-              }
-            >
-              <span className={nameIdentityText}>{profile.name}</span>
-            </h2>
-          ) : (
-            <h1
-              className={`${typeScaleClasses} max-w-full break-words font-semibold leading-tight tracking-tight`}
-              style={
-                warmStudio || customization?.identityColors?.name
-                  ? { color: identityColorForTheme(appearance.nameColor, selectedTheme) }
-                  : undefined
-              }
-            >
-              <span className={nameIdentityText}>{profile.name}</span>
-            </h1>
-          )}
+        <div className="min-w-0 max-w-full">
+          <NameHeading
+            className={`${nameSizeClasses[appearance.typeScale]} max-w-full break-words font-semibold leading-tight tracking-tight`}
+            style={{ color: appearance.nameColor, fontFamily: fonts.heading }}
+          >
+            <span className={appearance.nameLabelled ? identityLabelClasses : undefined}>
+              {profile.name}
+            </span>
+          </NameHeading>
           {profile.bio ? (
-            <p
-              className={`${compactPhonePreview ? "mt-1 max-w-sm text-xs leading-4" : phonePreview ? "mt-2 max-w-sm text-base leading-7" : preview ? "mt-1 max-w-xs text-sm leading-6" : "mt-2 max-w-sm text-base leading-7"} whitespace-pre-line break-words ${mutedClasses}`}
-            >
+            <p className="mt-2 max-w-sm whitespace-pre-line break-words text-base leading-7">
               <span
-                className={bioIdentityText}
-                style={
-                  warmStudio || customization?.identityColors?.bio
-                    ? { color: identityColorForTheme(appearance.bioColor, selectedTheme) }
-                    : undefined
-                }
+                className={appearance.bioLabelled ? identityLabelClasses : undefined}
+                style={{ color: appearance.bioColor }}
               >
                 {profile.bio}
               </span>
@@ -582,222 +377,107 @@ export function PublicProfile({
         </div>
       </div>
       <ProfileContactStrip
-        display={
-          customization?.contactDisplay ?? (publicMobileLayout ? "icons-soft-square" : "labels")
-        }
+        className={`text-tapit-muted ${leftAligned ? "justify-start" : "justify-center"}`}
+        display={appearance.contactDisplay}
         email={profile.email}
         phone={profile.phone}
         website={profile.website}
-        className={`${compactPhonePreview || publicMobileLayout ? "mt-4 justify-center" : phonePreview ? "mt-6 justify-center" : preview ? "mt-4 justify-start" : "mt-6 justify-center sm:justify-start"} ${mutedClasses}`}
       />
     </div>
   );
-  const layoutOrder =
-    customization?.layoutOrder ??
-    defaultProfileLayoutOrder(customization?.contentOrder ?? "links-first");
-  const contentBlockGap = publicMobileLayout
-    ? "gap-4"
-    : compactPhonePreview
-      ? "gap-3"
-      : phonePreview
-        ? "gap-4"
-        : preview
-          ? "gap-4"
-          : "gap-8";
   const orderedBlocks: Record<ProfileLayoutBlock, ReactNode> = {
     slideshow:
       media && media.slideshow.length > 0 ? (
         <ProfileSlideshow autoplay={media.autoplay ?? true} images={media.slideshow} />
       ) : null,
     links:
-      links.length > 0 || (publicMobileLayout && canSaveContact) ? (
-        <div
-          className={`grid ${publicMobileLayout ? "gap-2" : compactPhonePreview ? "gap-3" : phonePreview ? "gap-4" : "gap-6"}`}
-        >
+      links.length > 0 || saveContactAction ? (
+        <div className="grid gap-2">
           {links.length > 0 ? (
-            <ul
-              className={`tapit-profile-stagger ${profileLinkGap} grid`}
-              aria-label="Profile links"
-            >
+            <ul aria-label="Profile links" className="tapit-profile-stagger grid gap-2">
               {links.map((link) => renderLink(link))}
             </ul>
           ) : null}
-          {publicMobileLayout && canSaveContact ? (
-            <div className="grid grid-cols-1 gap-2">{saveContactAction}</div>
-          ) : null}
-          {publicMobileLayout && contactError ? (
-            <p className="text-center text-sm text-tapit-danger" role="alert">
-              {contactError}
-            </p>
-          ) : null}
+          {saveContactAction}
         </div>
       ) : null,
-    section: section ? disclosure : null,
+    section: section ? (
+      <ProfileSectionDisclosure
+        className="text-tapit-muted"
+        headingFont={fonts.heading}
+        section={section}
+      />
+    ) : null,
   };
-  const profileContent = (
-    <>
-      <div className={`${profileContentMargin} grid ${contentBlockGap}`}>
-        {layoutOrder.map((block) => {
-          const content = orderedBlocks[block];
-          return content ? <div key={block}>{content}</div> : null;
-        })}
-      </div>
-      {!publicMobileLayout ? saveContactAction : null}
-      {!publicMobileLayout && contactError ? (
-        <p className="mt-3 text-center text-sm text-tapit-danger" role="alert">
-          {contactError}
-        </p>
-      ) : null}
-    </>
-  );
-  const profileFrameClasses =
-    compactPhonePreview || publicMobileLayout
-      ? "overflow-hidden rounded-none border-0 shadow-none"
-      : !warmStudio
-        ? "overflow-hidden rounded-card shadow-card"
-        : phonePreview
-          ? "overflow-hidden rounded-none border-0 shadow-none"
-          : preview
-            ? "overflow-hidden rounded-card shadow-card"
-            : "overflow-hidden rounded-none border-0 shadow-none sm:rounded-card sm:shadow-card";
   const showEditProfileLink = showOwnerShortcut && !preview;
-  const showProfileActions = !preview && (showEditProfileLink || claimHref !== undefined);
-  const identityColumnSpacing = phonePreview
-    ? compactPhonePreview
-      ? "grid content-start gap-3 px-3 py-4"
-      : "grid content-start gap-4 px-4 py-6"
-    : preview
-      ? "grid content-start gap-4 px-4 py-4 sm:p-6"
-      : `grid ${background || media?.slideshow.length ? "content-start" : "content-start lg:content-center"} gap-6 p-6`;
-  const contentColumnSpacing = phonePreview
-    ? compactPhonePreview
-      ? "px-3 pb-4"
-      : preview
-        ? "px-4 pb-2"
-        : "px-4 pb-6"
-    : preview
-      ? "px-4 pb-4 sm:px-6 sm:pb-6"
-      : "p-6";
-  const profileGrid = wideProfile
-    ? preview
-      ? "min-[480px]:grid min-[480px]:grid-cols-[minmax(0,0.82fr)_minmax(0,1.18fr)]"
-      : "lg:grid lg:grid-cols-[minmax(18rem,0.84fr)_minmax(0,1.16fr)]"
-    : "";
-  const ownerShortcut = showProfileActions ? (
-    <nav aria-label="Profile actions" className="absolute right-4 top-4 z-20 flex gap-2">
-      {claimHref ? (
-        <Link
-          aria-label="Claim this card"
-          className="inline-flex min-h-11 items-center rounded-control bg-tapit-surface px-3 text-sm font-semibold text-tapit-ink shadow-card transition-colors hover:bg-tapit-soft-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tapit-focus"
-          href={claimHref}
-        >
-          Claim card
-        </Link>
-      ) : null}
-      {showEditProfileLink ? (
-        <Link
-          aria-label="Edit profile"
-          className="inline-flex min-h-11 items-center gap-2 rounded-control bg-tapit-surface px-3 text-sm font-semibold text-tapit-ink shadow-card transition-colors hover:bg-tapit-soft-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tapit-focus"
-          href="/app/profile"
-        >
-          <Icon aria-hidden="true" name="edit" size={16} />
-          Edit
-        </Link>
-      ) : null}
-    </nav>
-  ) : null;
-  const identityColumn = background ? (
-    <div className="relative min-w-0">
-      <ProfileMediaSurface
-        background={background}
-        heroHeight={media?.heroHeight ?? 320}
-        treatment="warm"
-        compact={phonePreview}
-        fullSurface
-        responsivePortrait={phonePreview}
-        className="rounded-none border-0"
-      >
-        {ownerShortcut}
-        {identity}
-      </ProfileMediaSurface>
-    </div>
-  ) : publicMobileLayout ? (
-    <div aria-label="Profile hero" className="relative min-w-0" role="region">
-      <div aria-hidden="true" className="grid h-[180px] grid-cols-3 gap-1 p-1">
-        <span className="rounded-control bg-tapit-accent-soft" />
-        <span className="rounded-control bg-tapit-soft-surface" />
-        <span className="rounded-control bg-tapit-warm/50" />
-      </div>
-      {ownerShortcut}
+  const ownerShortcut =
+    !preview && (showEditProfileLink || claimHref !== undefined) ? (
+      <nav aria-label="Profile actions" className="absolute right-4 top-4 z-20 flex gap-2">
+        {claimHref ? (
+          <Link aria-label="Claim this card" className={actionLinkClasses} href={claimHref}>
+            Claim card
+          </Link>
+        ) : null}
+        {showEditProfileLink ? (
+          <Link aria-label="Edit profile" className={actionLinkClasses} href="/app/profile">
+            <Icon aria-hidden="true" name="edit" size={16} />
+            Edit
+          </Link>
+        ) : null}
+      </nav>
+    ) : null;
+  const header = background ? (
+    <ProfileMediaSurface background={background} heroHeight={media?.heroHeight ?? 320}>
+      {identity}
+    </ProfileMediaSurface>
+  ) : (
+    <div aria-label="Profile hero" role="region">
+      <ProfileBanner appearance={appearance} />
       <div className="relative z-10 -mt-12 px-4 pb-4">{identity}</div>
     </div>
-  ) : (
-    <div className={`${identityColumnSpacing} relative min-w-0`}>
-      {ownerShortcut}
-      {identity}
-    </div>
   );
-  const pageFrameClasses = publicMobileLayout
-    ? "min-h-[100dvh] px-0 py-0"
-    : warmStudio
-      ? "min-h-[100dvh] px-0 py-0 sm:px-6 sm:py-12"
-      : "min-h-[100dvh] px-4 py-8 sm:px-6 sm:py-12";
-  const profileContentMaxWidth = preview ? "max-w-none" : wideProfile ? "max-w-6xl" : "max-w-md";
   const Container = preview ? "div" : "main";
-  const activeProfileStyles: ProfileThemeCSSProperties = {
-    ...(customTheme
-      ? customProfileThemeStyles(appearance.customColors ?? DEFAULT_CUSTOM_PROFILE_COLORS)
-      : theme === "paper" || theme === "custom"
-        ? {}
-        : profileThemeStyles[theme]),
-    ...(accentOverride
-      ? {
-          "--tapit-accent": accentOverride,
-          "--tapit-accent-strong": accentOverride,
-          "--tapit-accent-foreground": "white",
-          "--tapit-focus": accentOverride,
-        }
-      : {}),
-  };
+  const footerTarget = footerLinkTarget ?? (preview ? "_blank" : undefined);
   return (
-    <>
-      <Container
-        style={activeProfileStyles}
-        className={`tapit-profile-entry ${preview ? "h-full p-0" : pageFrameClasses} ${preview ? (warmStudio ? "bg-transparent text-tapit-warm-studio-ink" : previewPageClasses) : pageClasses}`}
+    <Container
+      className={`tapit-profile-entry bg-tapit-paper text-tapit-ink ${preview ? "flex w-full grow flex-col" : "min-h-[100dvh]"}`}
+      style={
+        {
+          ...profileAppearanceVariables(appearance),
+          fontFamily: fonts.body,
+        } as CSSProperties
+      }
+    >
+      <div
+        className={`mx-auto flex w-full max-w-md flex-col justify-between ${preview ? "grow" : "min-h-[100dvh]"}`}
       >
-        <div
-          className={`mx-auto flex w-full ${profileContentMaxWidth} flex-col justify-between ${preview ? "h-full" : publicMobileLayout ? "min-h-[100dvh]" : "min-h-[calc(100dvh-4rem)]"}`}
-        >
-          <section
-            className={`${profileFrameClasses} ${profileGrid} ${publicMobileLayout ? "bg-transparent" : panelClasses} ${warmStudio ? "" : "text-tapit-ink"} ${preview ? "flex min-h-full flex-1 flex-col" : ""}`}
+        <section>
+          <div className="relative min-w-0">
+            {ownerShortcut}
+            {header}
+          </div>
+          <div className="grid min-w-0 gap-4 px-4 pb-6">
+            {appearance.layoutOrder.map((block) => {
+              const content = orderedBlocks[block];
+              return content ? <div key={block}>{content}</div> : null;
+            })}
+          </div>
+        </section>
+        <footer className="py-6 text-center text-xs text-tapit-muted">
+          <Link
+            aria-label="Made with Tapit"
+            className="mx-auto inline-flex min-h-11 items-center gap-2 rounded-control px-2 font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tapit-focus"
+            href="/"
+            rel={footerTarget === "_blank" ? "noreferrer" : undefined}
+            target={footerTarget}
           >
-            {identityColumn}
-            <div
-              className={`min-w-0 ${preview ? "flex flex-1 flex-col" : ""} ${contentColumnSpacing}`}
-            >
-              {profileContent}
-            </div>
-          </section>
-          {!preview ? (
-            <footer
-              className={`py-6 text-center text-xs ${warmStudio ? mutedClasses : "text-tapit-muted"}`}
-            >
-              <Link
-                aria-label="Made with Tapit"
-                className="mx-auto inline-flex min-h-11 items-center gap-2 rounded-control px-2 font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tapit-focus"
-                href="/"
-                rel={footerLinkTarget === "_blank" ? "noreferrer" : undefined}
-                target={footerLinkTarget}
-              >
-                <span className="grid size-5 place-items-center rounded-control bg-tapit-accent text-white">
-                  <Icon aria-hidden="true" name="fingerprint" size={12} />
-                </span>
-                Made with Tapit
-              </Link>
-            </footer>
-          ) : null}
-        </div>
-      </Container>
-    </>
+            <span className="grid size-5 place-items-center rounded-control bg-tapit-accent text-tapit-accent-foreground">
+              <Icon aria-hidden="true" name="fingerprint" size={12} />
+            </span>
+            Made with Tapit
+          </Link>
+        </footer>
+      </div>
+    </Container>
   );
 }

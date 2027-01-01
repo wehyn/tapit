@@ -2,30 +2,12 @@
 
 import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
-import {
-  IDENTITY_COLOR_PALETTE,
-  PROFILE_IDENTITY_COLOR_PRESETS,
-  isProfileIdentityHex,
-  resolveProfileIdentityColor,
-  validateProfileIdentityColor,
-  type ProfileIdentityColor,
-  type ProfileIdentityColorValidationOptions,
-  type ProfileIdentityColorPreset,
-  type ProfileIdentityField,
-} from "@/lib/profile-customization";
+import { isHexColor } from "@/lib/color-contrast";
 import { Icon } from "@/components/ui/Icon";
 
-const fieldLabels: Record<ProfileIdentityField, string> = {
-  name: "Name",
-  bio: "Bio / role",
-};
+export type ProfileColorChoice = { id: string; label: string; color: string };
 
-const presetLabels: Record<ProfileIdentityColorPreset, string> = {
-  default: "Default",
-  coral: "Coral",
-  jade: "Jade",
-  ink: "Ink",
-};
+const INVALID_HEX = "Enter a six-digit hex color.";
 
 type Hsv = { hue: number; saturation: number; value: number };
 
@@ -82,41 +64,34 @@ function hsvToHex({ hue, saturation, value }: Hsv): string {
     .join("")}`;
 }
 
-function colorForPreset(field: ProfileIdentityField, preset: ProfileIdentityColorPreset): string {
-  return IDENTITY_COLOR_PALETTE[preset][field];
-}
-
-function isPresetSelected(
-  value: ProfileIdentityColor | undefined,
-  preset: ProfileIdentityColorPreset,
-): boolean {
-  return value === undefined
-    ? preset === "default"
-    : value.kind === "preset" && value.value === preset;
-}
-
-export function ProfileIdentityColorPicker({
-  field,
-  value,
+/** Swatches plus a custom colour picker, shared by the accent, name, and bio colours. */
+export function ProfileColorPicker({
+  label,
+  choices,
+  selected,
+  color,
   error,
-  allowWhite = false,
-  onChange,
+  note,
+  onSelect,
+  onCustomColor,
 }: {
-  field: ProfileIdentityField;
-  value?: ProfileIdentityColor;
+  label: string;
+  choices: readonly ProfileColorChoice[];
+  /** The id of the selected choice, or "custom". */
+  selected: string;
+  /** The colour in use, which is where the custom picker starts. */
+  color: string;
   error?: string;
-  allowWhite?: ProfileIdentityColorValidationOptions["allowWhite"];
-  barePanels?: boolean;
-  onChange: (next: ProfileIdentityColor | undefined) => void;
+  note?: string;
+  onSelect: (id: string) => void;
+  onCustomColor: (hex: string) => void;
 }) {
-  const label = fieldLabels[field];
+  const customSelected = selected === "custom";
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const hexInputRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
-  const [draftHex, setDraftHex] = useState(() =>
-    resolveProfileIdentityColor({ [field]: value }, field),
-  );
+  const [draftHex, setDraftHex] = useState(color);
   const [hsv, setHsv] = useState<Hsv>(() => hexToHsv(draftHex));
   const [pickerError, setPickerError] = useState<string | undefined>();
   const errorId = useId();
@@ -127,9 +102,9 @@ export function ProfileIdentityColorPicker({
   }
 
   function commitCustomHex(hex: string) {
-    const validationError = validateProfileIdentityColor(field, hex, { allowWhite });
-    setPickerError(validationError);
-    if (validationError === undefined) onChange({ kind: "custom", hex: hex.toLowerCase() });
+    const valid = isHexColor(hex);
+    setPickerError(valid ? undefined : INVALID_HEX);
+    if (valid) onCustomColor(hex.toLowerCase());
   }
 
   function setHsvValue(next: Hsv) {
@@ -151,8 +126,7 @@ export function ProfileIdentityColorPicker({
   }
 
   function openPicker() {
-    const hex = resolveProfileIdentityColor({ [field]: value }, field);
-    syncFromHex(hex);
+    syncFromHex(color);
     setPickerError(undefined);
     setOpen(true);
   }
@@ -187,7 +161,7 @@ export function ProfileIdentityColorPicker({
 
   const visibleError = pickerError ?? error;
   const pickerErrorId = `${errorId}-picker-error`;
-  const safeDraftHex = isProfileIdentityHex(draftHex) ? draftHex : "#fbf6ef";
+  const safeDraftHex = isHexColor(draftHex) ? draftHex : color;
 
   return (
     <div className="relative grid gap-2" ref={rootRef}>
@@ -196,40 +170,31 @@ export function ProfileIdentityColorPicker({
           {label}
         </span>
         <div
-          aria-describedby={`${errorId}-label`}
-          aria-label="Color choices"
-          className="flex items-center gap-3"
+          aria-describedby={!open && error ? pickerErrorId : undefined}
+          aria-label={`${label} color choices`}
+          className="flex flex-wrap items-center gap-3"
           role="group"
         >
-          {PROFILE_IDENTITY_COLOR_PRESETS.map((preset) => {
-            const selected = isPresetSelected(value, preset);
-            const presetLabel = presetLabels[preset];
+          {choices.map((choice) => {
+            const checked = selected === choice.id;
+            const title = `${choice.label} ${label.toLowerCase()} color`;
             return (
-              <span className="group relative" key={preset}>
+              <span className="group relative" key={choice.id}>
                 <button
-                  aria-label={`${presetLabel} ${label.toLowerCase()} color`}
-                  aria-pressed={selected}
+                  aria-label={title}
+                  aria-pressed={checked}
                   className="grid size-11 shrink-0 place-items-center rounded-full shadow-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tapit-focus focus-visible:ring-offset-2"
                   onClick={() => {
                     setPickerError(undefined);
-                    onChange(preset === "default" ? undefined : { kind: "preset", value: preset });
+                    onSelect(choice.id);
                   }}
-                  style={{ backgroundColor: colorForPreset(field, preset) }}
-                  title={`${presetLabel} ${label.toLowerCase()} color`}
+                  style={{ backgroundColor: choice.color }}
+                  title={title}
                   type="button"
                 >
-                  {selected ? (
-                    <span className="grid size-5 place-items-center rounded-full bg-tapit-surface text-tapit-ink">
-                      <Icon className="size-3" name="check" weight="bold" />
-                    </span>
-                  ) : null}
+                  {checked ? <SelectedCheck /> : null}
                 </button>
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-1/2 top-full z-30 mt-2 -translate-x-1/2 whitespace-nowrap rounded-full bg-tapit-ink px-2 py-1 text-xs font-semibold text-white opacity-0 shadow-card transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 motion-reduce:transition-none"
-                >
-                  {presetLabel}
-                </span>
+                <SwatchTooltip>{choice.label}</SwatchTooltip>
               </span>
             );
           })}
@@ -238,30 +203,24 @@ export function ProfileIdentityColorPicker({
               aria-label={`Choose custom ${label.toLowerCase()} color`}
               aria-expanded={open}
               aria-haspopup="dialog"
-              className={`grid size-11 shrink-0 place-items-center rounded-full shadow-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tapit-focus focus-visible:ring-offset-2 ${value?.kind === "custom" ? "" : "bg-tapit-soft-surface text-tapit-muted"}`}
+              className={`grid size-11 shrink-0 place-items-center rounded-full shadow-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tapit-focus focus-visible:ring-offset-2 ${customSelected ? "" : "bg-tapit-soft-surface text-tapit-muted"}`}
               onClick={() => (open ? closePicker() : openPicker())}
               ref={triggerRef}
-              style={value?.kind === "custom" ? { backgroundColor: value.hex } : undefined}
+              style={customSelected ? { backgroundColor: color } : undefined}
               title={`Choose custom ${label.toLowerCase()} color`}
               type="button"
             >
-              {value?.kind === "custom" ? (
-                <span className="grid size-5 place-items-center rounded-full bg-tapit-surface text-tapit-ink">
-                  <Icon className="size-3" name="check" weight="bold" />
-                </span>
+              {customSelected ? (
+                <SelectedCheck />
               ) : (
                 <Icon className="size-4" name="plus" weight="bold" />
               )}
             </button>
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute left-1/2 top-full z-30 mt-2 -translate-x-1/2 whitespace-nowrap rounded-full bg-tapit-ink px-2 py-1 text-xs font-semibold text-white opacity-0 shadow-card transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 motion-reduce:transition-none"
-            >
-              Custom
-            </span>
+            <SwatchTooltip>Custom</SwatchTooltip>
           </span>
         </div>
       </div>
+      {note ? <p className="text-xs text-tapit-muted">{note}</p> : null}
       {!open && error ? (
         <p className="text-xs font-medium text-tapit-danger" id={pickerErrorId} role="alert">
           {error}
@@ -364,19 +323,15 @@ export function ProfileIdentityColorPicker({
               <input
                 aria-describedby={visibleError ? pickerErrorId : undefined}
                 aria-invalid={Boolean(visibleError)}
-                className="min-h-11 min-w-0 flex-1 rounded-control bg-tapit-surface px-4 text-sm font-semibold uppercase tracking-[0.08em] text-tapit-ink transition-colors focus:outline-3 focus:outline-offset-2 focus:outline-tapit-accent aria-invalid:bg-tapit-danger-soft"
+                className="min-h-11 w-full min-w-0 flex-1 rounded-control bg-tapit-surface px-4 text-sm font-semibold uppercase tracking-[0.08em] text-tapit-ink transition-colors focus:outline-3 focus:outline-offset-2 focus:outline-tapit-accent aria-invalid:bg-tapit-danger-soft"
                 id={`${errorId}-hex`}
                 inputMode="text"
-                onBlur={() => commitCustomHex(draftHex)}
+                onBlur={() => setPickerError(isHexColor(draftHex) ? undefined : INVALID_HEX)}
                 onChange={(event) => {
                   const next = event.target.value;
                   setDraftHex(next);
-                  if (validateProfileIdentityColor(field, next, { allowWhite }) === undefined) {
-                    syncFromHex(next.toLowerCase());
-                    commitCustomHex(next);
-                  } else {
-                    setPickerError(validateProfileIdentityColor(field, next, { allowWhite }));
-                  }
+                  if (isHexColor(next)) syncFromHex(next.toLowerCase());
+                  commitCustomHex(next);
                 }}
                 placeholder="#a84431"
                 ref={hexInputRef}
@@ -390,12 +345,31 @@ export function ProfileIdentityColorPicker({
               </p>
             ) : (
               <p className="text-xs leading-5 text-tapit-muted">
-                Use a six-digit hex color with enough contrast.
+                Any color works. It is adjusted only if it would be hard to read.
               </p>
             )}
           </div>
         </div>
       ) : null}
     </div>
+  );
+}
+
+function SelectedCheck() {
+  return (
+    <span className="grid size-5 place-items-center rounded-full bg-tapit-surface text-tapit-ink">
+      <Icon className="size-3" name="check" weight="bold" />
+    </span>
+  );
+}
+
+function SwatchTooltip({ children }: { children: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="pointer-events-none absolute left-1/2 top-full z-30 mt-2 -translate-x-1/2 whitespace-nowrap rounded-full bg-tapit-ink px-2 py-1 text-xs font-semibold text-white opacity-0 shadow-card transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 motion-reduce:transition-none"
+    >
+      {children}
+    </span>
   );
 }

@@ -51,6 +51,10 @@ does not change the live or Production Google-only contract.
       recorded evidence.
 - [ ] Production has a fresh deployment, controlled first-admin allowlist, approved support URL, rollback owner,
       and a documented smoke plan. No live E2E or provisioning harness is run against Production.
+- [ ] Convex deploys before the frontend when a release adds stored values, such as profile themes or style options.
+      Do not roll back past the 2026-12-30 profile customization release once customers have saved the new values:
+      older builds crash on unknown themes and the older schema rejects them. Ship a forward fix instead, or migrate
+      those values out of both `draft` and `published` first.
 - [ ] The Production build registers the Next.js auth proxy beside `src/app`, and the controlled administrator
       completes one manual Google sign-in that reaches an authenticated administrator workspace.
 

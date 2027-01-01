@@ -35,7 +35,7 @@ The following are explicitly outside the MVP:
 - Physical card manufacturing, sourcing, inventory management, encoding operations, and shipping.
 - Customer-controlled card transfer, arbitrary reassignment, inventory registration, or claim-code issuance. Customers may view cards assigned to their own profile and control eligible owner card states; buyers may attach an eligible card through the protected setup flow.
 - Native iOS or Android applications.
-- Custom domains, custom CSS, advanced layouts, and complex page builders.
+- Custom domains, custom CSS, free-form layouts, and complex page builders. Choosing from the preset layout options in FR-017 is in scope.
 - Uploading a custom `.ico` logo or picture for an individual link icon; links currently use built-in presets.
 - Posts, videos, storefronts, courses, communities, or other rich content systems.
 - Additional authentication providers and direct LinkedIn, WhatsApp, or other social-platform APIs.
@@ -86,7 +86,7 @@ Administrators provision customer accounts and physical card records, generate a
 1. The customer signs in with Google.
 2. The customer enters the required name and at least one link.
 3. The customer optionally adds a profile photo or business logo, short bio/role, email, phone, website, booking link, social links, and other allowed links.
-4. The customer chooses basic visual customization and orders the links.
+4. The customer chooses a theme, plus style and layout options with card-owner access, and orders the links.
 5. The customer saves a draft and previews responsive desktop/mobile layouts.
 6. The customer explicitly publishes the profile.
 7. Tapit exposes the new published version at the current profile URL.
@@ -208,7 +208,7 @@ An administrator can view and edit customer profile content, publish or unpublis
 - **FR-014:** The system shall accept valid HTTPS URLs and safe `mailto:` and `tel:` actions, and reject unsafe schemes such as `javascript:` and `data:`.
 - **FR-015:** Customers shall be able to add, edit, label, enable, disable, delete, and reorder links.
 - **FR-016:** Customers shall be able to select preset icons, including portfolio-friendly briefcase, gallery, palette, code, camera, and GitHub choices, and provide custom link labels. Uploading a personal `.ico` logo or picture in place of a preset icon is a future option.
-- **FR-017:** Customers shall be able to customize profile colors, fonts, button styles, and select from a small set of themes.
+- **FR-017:** Every customer shall be able to choose one of eight ready-made themes and add a background image. Customers with card-owner access, through a completed card claim or the FR-062 override, shall also be able to use the Warm Studio theme or a custom palette; choose accent, name, and bio colors, font pairing, link and button styles, corners, photo shape, name size, contact display, banner, header alignment, and content order; and add slideshow images. Customers without card-owner access shall be limited to three links. Tapit shall adjust accent, name, and bio colors where needed to keep them readable, and shall block publication of a custom palette with unreadable text or accent colors.
 - **FR-018:** The system shall support draft, published, unpublished, and suspended profile states.
 - **FR-019:** Customers shall be able to save drafts and preview profile changes before publication.
 - **FR-020:** Customer content changes to a published profile shall not become public until the customer explicitly publishes them. An authorized customer or administrator slug change shall update the public URL immediately without publishing pending content changes.
@@ -305,6 +305,7 @@ The resolver result, not a query such as claim=1, determines the page. NFC and Q
 Customer navigation:
 
 - Profile: identity fields, current public URL, read-only assigned slug, draft/published state, preview, and publish controls.
+- Customize: theme, style, layout, and media, with the same draft, preview, and publish controls.
 - Links: link list, add/edit forms, labels, icons, enabled state, and ordering.
 - Analytics: profile views, unique views, link clicks, and time ranges.
 - Account: Google account email display, deletion request, and support.
@@ -320,15 +321,20 @@ Administrator navigation:
 
 ### Public profile screen
 
-The public page should contain, in order:
+The public page should contain, in this default order:
 
 1. Profile photo or business logo when available.
 2. Name.
 3. Short bio or role when available.
-4. Ordered link buttons with labels and optional preset icons.
-5. Save contact action when vCard data is available.
+4. Contact actions for the published email, phone, and website when available.
+5. Slideshow when images are available.
+6. Ordered link buttons with labels and optional preset icons.
+7. Save contact action when vCard data is available.
+8. About or Services section when provided.
 
-The page should be clean, professional, mobile-first, high contrast, and restrained. It should not require visitor registration. Profiles should emit generated page title, description, image, and URL metadata while remaining `noindex` by default.
+Card owners may reorder the slideshow, links, and section. Save contact follows the links.
+
+The page should be clean, professional, mobile-first, and high contrast. It uses one column at every screen size. It should not require visitor registration. Profiles should emit generated page title, description, image, and URL metadata while remaining `noindex` by default.
 
 ### Customer profile editor
 
@@ -442,7 +448,7 @@ Tapit should target the agreed WCAG 2.2 AA basics:
 - Optional phone.
 - Optional website.
 - Publication state: draft, published, unpublished, or suspended.
-- Selected theme, colors, fonts, and button style.
+- Selected theme and customization: colors, fonts, link and button styles, shapes, and layout.
 - Created, updated, published, unpublished, and suspended timestamps as applicable.
 
 #### Profile link
@@ -636,7 +642,7 @@ The MVP is complete in scope when it provides:
 - Optional identity/contact fields and profile image/logo.
 - Editable, reorderable links with custom labels, preset icons, and safe URL validation.
 - Draft, preview, explicit publish, and unpublish behavior.
-- Basic restrained profile customization.
+- Ready-made themes for every customer, with preset style and layout options for card owners.
 - Profile slugs generated from a new customer’s display name or assigned by administrators for invited customers; authorized customers and administrators may change them.
 - Pre-encoded card URL registration by manual entry, preserving the complete URL.
 - Registered, initially unassigned cards with administrator-generated package codes.
@@ -771,7 +777,7 @@ The MVP is complete in scope when it provides:
 - Primary problem: updateable contact information and fast in-person sharing, with multiple useful links as the core content.
 - Primary usage: networking, client meetings, events, and business introductions.
 - Onboarding: new customers start with Google OAuth and complete profile onboarding; invited customers use a manually shared invitation link and matching Google identity.
-- Customer dashboard: Profile, Links, Cards, Analytics when available, and Account. Cards lists the customer's assigned cards; design and printed ordering remain available without a claim.
+- Customer dashboard: Profile, Links, Customize, Cards, Analytics when available, and Account. Cards lists the customer's assigned cards; design and printed ordering remain available without a claim.
 - Administrator dashboard: Customers, Profiles, Cards, Analytics, Audit log, and Settings.
 - Authentication implementation: Convex Auth with Google OAuth for live and hosted-demo environments; local deterministic demo authentication remains separate.
 - Preferred application stack: Next.js, Convex, and Vercel, subject to production validation.
@@ -782,7 +788,7 @@ The MVP is complete in scope when it provides:
 - Public URL: platform-hosted and derived from a unique slug; self-service customers may choose the initial slug, and administrators may change it at any time. Customers cannot change an existing slug. A changed slug does not redirect the old URL, and the former slug becomes available for reuse; active card URLs continue resolving to the profile’s current URL.
 - Profile publication: name plus at least one link required; draft, preview, and explicit publish.
 - Profile links: arbitrary valid HTTPS plus safe `mailto:` and `tel:` actions, with labels, preset icons, enable/disable, and ordering.
-- Public design: clean, professional, mobile-first, strong contrast, restrained themes.
+- Public design: clean, professional, mobile-first, strong contrast, with preset themes and options rather than free-form design.
 - vCard: selected name, published profile photo, selected email and phone, and all enabled published profile links with labels; the Profile identity Website field, Tapit public profile URL, and duplicate link destinations are omitted.
 - Analytics: aggregate profile views and link clicks; lifetime, 7-day, 30-day, and 90-day views; no raw visitor-level history. Both customers and administrators can see analytics within their permissions.
 - Card/profile states: neutral unavailable-card page for inactive, replaced, correction-pending, and missing cards; a private-data-free finder page for lost cards; unavailable-profile page for unpublished/suspended profiles.

@@ -178,9 +178,8 @@ describe("ProfileEditor workspace boundaries", () => {
         "aria-expanded",
         "false",
       );
-      expect(screen.queryByRole("tab", { name: "Overview" })).not.toBeInTheDocument();
-      expect(screen.queryByText("Accent", { selector: "legend" })).not.toBeInTheDocument();
-      expect(screen.queryByText("Identity colors", { selector: "legend" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+      expect(screen.queryByText("Colors", { selector: "legend" })).not.toBeInTheDocument();
       expect(screen.queryByLabelText("Upload background image")).not.toBeInTheDocument();
       expect(screen.queryByText("Content order", { selector: "legend" })).not.toBeInTheDocument();
       expect(screen.queryByRole("radio", { name: "Moss" })).not.toBeInTheDocument();
@@ -224,16 +223,12 @@ describe("ProfileEditor workspace boundaries", () => {
         screen.queryByText("Tune the look and feel of your public profile."),
       ).not.toBeInTheDocument();
       expect(screen.getAllByRole("tab").map((tab) => tab.textContent?.trim())).toEqual([
-        "Overview",
-        "Identity",
-        "Media",
-        "Slideshow",
+        "Theme",
+        "Style",
         "Layout",
       ]);
-      expect(screen.getByRole("tab", { name: "Overview" })).toBeVisible();
-      const fineTune = screen.getByText("Fine tune", { exact: true });
-      expect(fineTune).toBeVisible();
-      expect(fineTune.closest("details")).not.toHaveAttribute("open");
+      expect(screen.getByText("Theme", { selector: "legend" })).toBeVisible();
+      expect(screen.getByText("Colors", { selector: "legend" })).toBeVisible();
       expect(screen.queryByRole("heading", { name: "Basics" })).not.toBeInTheDocument();
       expect(screen.queryByRole("heading", { name: "Publication" })).not.toBeInTheDocument();
       expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
@@ -247,12 +242,20 @@ describe("ProfileEditor workspace boundaries", () => {
     async (branch) => {
       const user = userEvent.setup();
       renderBranch(branch, "customize");
-      const coralLinkStyle = screen.getByRole("link", { name: "Site" }).className;
+      const previewAccent = () =>
+        screen
+          .getByRole("link", { name: "Site" })
+          .closest<HTMLElement>('[style*="--tapit-accent"]')
+          ?.style.getPropertyValue("--tapit-accent");
+      expect(previewAccent()).toBe("#a84431");
 
-      await user.click(screen.getByRole("radio", { name: "Jade" }));
+      await user.click(screen.getByRole("button", { name: "Theme accent color" }));
 
-      expect(screen.getByRole("radio", { name: "Jade" })).toBeChecked();
-      expect(screen.getByRole("link", { name: "Site" }).className).not.toBe(coralLinkStyle);
+      expect(screen.getByRole("button", { name: "Theme accent color" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      expect(previewAccent()).toBe("#3e806d");
       const save = screen.getByRole("button", { name: "Save draft" });
       expect(save).toBeEnabled();
       await user.click(save);
@@ -296,7 +299,7 @@ describe("ProfileEditor workspace boundaries", () => {
       const user = userEvent.setup();
       renderBranch(branch, "customize");
 
-      await user.click(screen.getByRole("radio", { name: "Jade" }));
+      await user.click(screen.getByRole("button", { name: "Theme accent color" }));
       await user.click(screen.getByRole("button", { name: "Save draft" }));
 
       expect(
@@ -366,14 +369,13 @@ describe("ProfileEditor workspace boundaries", () => {
       };
       renderBranch(branch, "customize");
 
-      expect(screen.getByRole("heading", { name: "Profile presets" })).toBeVisible();
+      expect(screen.getByText("Theme", { selector: "legend" })).toBeVisible();
       expect(screen.getByRole("radio", { name: "Soft Precision (Paper)" })).toBeChecked();
       expect(screen.getByText("Moss", { exact: true })).toBeVisible();
       expect(screen.getByText("Night", { exact: true })).toBeVisible();
       expect(screen.getByText("Warm Studio", { exact: true })).toBeVisible();
-      expect(screen.getByRole("tab", { name: "Overview" })).toBeEnabled();
-      expect(screen.getByRole("tab", { name: "Identity" })).toBeEnabled();
-      expect(screen.getByRole("tab", { name: "Media" })).toBeEnabled();
+      expect(screen.getByRole("tab", { name: "Theme" })).toBeEnabled();
+      expect(screen.getByRole("tab", { name: "Style" })).toBeEnabled();
       expect(screen.getByRole("tab", { name: "Layout" })).toBeEnabled();
       expect(screen.queryByRole("heading", { name: "Basics" })).not.toBeInTheDocument();
 
@@ -407,6 +409,24 @@ describe("ProfileEditor workspace boundaries", () => {
     },
   );
 
+  it.each(["demo", "live"] as const)(
+    "opens a linked media section inside Layout in %s",
+    async (branch) => {
+      mocks.localMode = branch === "demo";
+      const { rerender } = render(
+        <ProfileEditor initialCustomizationCategory="slideshow" view="customize" />,
+      );
+      const section = (name: string) =>
+        screen.getByRole("heading", { name }).closest("[data-media-section]");
+
+      expect(screen.getByRole("tab", { name: "Layout" })).toHaveAttribute("aria-selected", "true");
+      await waitFor(() => expect(section("Slideshow")).toHaveFocus());
+
+      rerender(<ProfileEditor initialCustomizationCategory="media" view="customize" />);
+      await waitFor(() => expect(section("Background image")).toHaveFocus());
+    },
+  );
+
   it("does not duplicate legacy theme controls on Profile", () => {
     mocks.liveProfile = {
       ...demoProfile,
@@ -415,7 +435,7 @@ describe("ProfileEditor workspace boundaries", () => {
     render(<ProfileEditor view="profile" />);
 
     expect(screen.getByRole("heading", { name: "Basics" })).toBeVisible();
-    expect(screen.queryByRole("heading", { name: "Profile presets" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Theme", { selector: "legend" })).not.toBeInTheDocument();
     expect(screen.queryByRole("radio", { name: "Soft Precision (Paper)" })).not.toBeInTheDocument();
     expect(screen.queryByRole("radio", { name: "Moss" })).not.toBeInTheDocument();
     expect(screen.queryByRole("radio", { name: "Night" })).not.toBeInTheDocument();
@@ -427,9 +447,16 @@ describe("ProfileEditor workspace boundaries", () => {
       ...demoProfile,
       draft: {
         ...draft,
+        theme: "custom",
         customization: {
           ...customization,
-          identityColors: { name: { kind: "custom", hex: "#ffffff" } },
+          preset: "custom",
+          customColors: {
+            canvas: "#ffffff",
+            surface: "#ffffff",
+            ink: "#cccccc",
+            accent: "#315fe4",
+          },
         },
       },
     };
@@ -481,13 +508,15 @@ describe("ProfileEditor workspace boundaries", () => {
     };
     render(<ProfileEditor view="customize" />);
 
-    await user.click(screen.getByRole("tab", { name: "Identity" }));
     await user.click(screen.getByRole("button", { name: "Choose custom name color" }));
     const nameHex = screen.getByLabelText("Name custom hex color");
     await user.clear(nameHex);
     await user.type(nameHex, "#ffffff");
 
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Mara Velasquez" })).toHaveStyle({
+      color: "#ffffff",
+    });
     expect(screen.getByRole("button", { name: "Save draft" })).toBeEnabled();
   });
 
@@ -545,7 +574,7 @@ describe("ProfileEditor workspace boundaries", () => {
     mocks.localMode = true;
     render(<ProfileEditor view="customize" />);
 
-    await user.click(screen.getByRole("tab", { name: "Media" }));
+    await user.click(screen.getByRole("tab", { name: "Layout" }));
     const validPng = Uint8Array.from(
       atob(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",

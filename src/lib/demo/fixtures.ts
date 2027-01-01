@@ -1,10 +1,10 @@
-import type { CardRecord, ProfileRecord } from "@/lib/domain";
+import type { CardRecord, ProfileRecord, ProfileTheme } from "@/lib/domain";
 import { cardUrlFromToken } from "@/lib/card-url";
 import { DEFAULT_SUPPORT_URL } from "@/lib/support";
 
 import { DEFAULT_DEMO_PASSWORD_HASH } from "./password";
 
-export type ProfileTheme = "paper" | "moss" | "night" | "custom";
+export type { ProfileTheme };
 
 export type DemoProfile = ProfileRecord & {
   theme: ProfileTheme;
