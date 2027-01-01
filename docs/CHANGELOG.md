@@ -1,5 +1,14 @@
 # Change log
 
+## 2026-12-30 — More ways to customize a profile
+
+- Five new ready-made themes join Paper, Moss, and Night: Lagoon, Sandstone, Blush, Midnight, and Obsidian. All eight are available without a claimed card.
+- Card owners can choose any accent color, font pairing, link style, corners, photo shape, banner, and header alignment.
+- Accent, name, and bio colors that would be hard to read are adjusted instead of rejected. A Custom palette with poor contrast still blocks publishing, and **Make colors readable** fixes it.
+- Customize now has three tabs: Theme, Style, and Layout. Background image and slideshow are in Layout. Choosing a theme resets the accent, name, and bio colors and keeps other saved choices.
+- The preview uses the same layout as the live page, with a Phone/Desktop switch. On smaller screens, Customize keeps a short preview above the controls.
+- Saved profiles keep their theme and choices.
+
 ## 2026-12-03 — Shorter profile page
 
 - The profile checklist shows only the next unfinished step. Photo, name, and publish stay on this page. Three links and a look still open those tabs.

@@ -29,7 +29,8 @@ The downloaded vCard contains the published photo, selected email and phone, and
 
 - /login: shared customer/administrator login.
 - /setup/<token>: one-time setup from an administrator invitation.
-- /app/profile: identity fields, public URL, theme, draft/publish state, and preview.
+- /app/profile: identity fields, public URL, draft/publish state, and preview.
+- /app/customize: theme, style, layout, and media, with draft/publish state and preview.
 - /app/links: link creation and ordering.
 - /app/analytics: profile and link analytics.
 - /app/account: password change, account email display, deletion request, and support.
@@ -61,7 +62,7 @@ Customer navigation intentionally excludes a Cards screen. Customers do not regi
 1. Customer opens the setup link, sets a password, and enters the authenticated app.
 2. Profile displays the required name and at-least-one-link checklist.
 3. Customer adds optional image/logo, bio/role, email, phone, website, booking, social, and other links.
-4. Customer selects a restrained theme and manages labels, icons, enabled state, and link order.
+4. Customer selects a theme in Customize and manages labels, icons, enabled state, and link order in Links.
 5. Customer saves a draft and previews phone and desktop layouts.
 6. Customer explicitly publishes after validation passes.
 7. Tapit exposes the published profile at the current profile URL.
@@ -77,7 +78,7 @@ Customer navigation intentionally excludes a Cards screen. Customers do not regi
 
 ### Customer updates a published profile
 
-1. Customer edits the draft in Profile or Links.
+1. Customer edits the draft in Profile, Customize, or Links.
 2. The last published version remains public while changes are saved or unpublished.
 3. Preview shows pending changes only.
 4. Publish updates all active card paths without NFC re-encoding. Only administrators can change an existing profile slug; old direct URLs stop resolving, and active card URLs continue to resolve to the profile’s current URL.
@@ -164,7 +165,7 @@ States: valid token, expired/invalid/used token, mismatched passwords, password 
 
 ### Customer Profile page
 
-Purpose: manage identity fields, current URL, theme, draft state, and publication.
+Purpose: manage identity fields, current URL, draft state, and publication.
 
 Content:
 
@@ -179,6 +180,22 @@ Content:
 - Validation checklist for name and at least one valid link.
 
 Actions: save draft, preview phone/desktop layouts, publish, unpublish, upload/crop image, copy URL, and request deletion through Account.
+
+### Customer Customize page
+
+Purpose: change how the profile looks, with a live preview beside the controls.
+
+Content: three tabs. A tab with an error shows **Needs attention**.
+
+- **Theme:** theme choices, the Custom palette when selected, and accent, name, and bio colors.
+- **Style:** fonts, links, corners, photo shape, name size, Save contact button, and contact info.
+- **Layout:** photo and name alignment, banner, background image and slideshow, and content order.
+
+Actions: choose options, upload media, switch the preview between Phone and Desktop, save draft, and publish.
+
+Rules: choosing a theme resets the accent, name, and bio colors and keeps the style, layout, media, and Custom palette. `?section=` opens a tab, or focuses `media` or `slideshow` inside Layout; the older `overview` and `identity` values open Theme.
+
+Without a claimed card or an owner-access override, customers see only the Theme and Layout tabs. Theme offers the eight ready-made themes, and Layout offers media only. Adding slideshow images still requires card-owner access.
 
 ### Customer Links page
 
@@ -293,17 +310,17 @@ Identity precedes links. Save contact is prominent but is not styled as an exter
     ├────────────────────────────────────────────┤
     │ Profile   Links   Analytics                 │
     ├──────────────────────┬─────────────────────┤
-    │ Edit profile          │ Live preview        │
+    │ Edit profile          │ [Phone] [Desktop]   │
     │ Name *                │   [photo/logo]     │
     │ [__________________]  │   Person Name      │
     │ [Upload image]        │   Role / bio       │
     │ Bio / role            │   [link button]    │
     │ [__________________]  │   [Save contact]   │
-    │ Public URL [copy]     │ [Phone] [Desktop]  │
+    │ Public URL [copy]     │                     │
     │ [Save draft] [Publish]│                     │
     └──────────────────────┴─────────────────────┘
 
-On narrow screens, editor and preview become a vertical flow.
+Below 1280px, an Edit/Preview switch shows one at a time. Customize also keeps a short phone preview above the controls while editing.
 
 ### Administrator Cards page
 
@@ -374,9 +391,9 @@ Inactive-card and unavailable-profile are separate states. A card can be inactiv
 ## Responsive behavior
 
 - Public profile is designed for phone portrait first because NFC/QR use occurs in person.
-- Public layout is a single column with comfortable tap targets and no required horizontal scrolling.
+- Public layout is a single column, with comfortable tap targets and no required horizontal scrolling.
 - Identity-to-links hierarchy remains stable across phone, tablet, and desktop.
-- Customer editor and preview use a split layout where space permits and a vertical flow on narrow screens.
+- Customer editor and preview sit side by side from 1280px and use an Edit/Preview switch below that.
 - Administrator tables collapse into stacked labeled records on mobile.
 - QR preview and download controls remain usable at narrow widths.
 - Buttons and links do not depend on hover.
@@ -409,7 +426,7 @@ Tapit uses the **Soft Precision** direction: a cool canvas, white surfaces, deep
 
 The existing `/app` redirect and navigation destinations remain authoritative. No external fonts, animation packages, or new visual dependencies were added.
 
-The shared brand mark is a lowercase `tapit` wordmark with a fingerprint symbol. Body copy, controls, and display headings use the platform system sans-serif stack. Paper, Moss, and Night use named profile theme tokens. The default Paper profile theme uses Soft Precision. Explicitly selected Moss, Night, Warm Studio, and Custom themes keep their own visual treatment.
+The shared brand mark is a lowercase `tapit` wordmark with a fingerprint symbol. Body copy, controls, and display headings use the platform system sans-serif stack. The default Paper profile theme uses Soft Precision. Every other profile theme has its own palette, which applies only inside the profile.
 
 ### Core palette
 
@@ -428,32 +445,53 @@ The shared brand mark is a lowercase `tapit` wordmark with a fingerprint symbol.
 | `--tapit-warning-soft` / `--tapit-warning-ink` | `#fff4df` / `#784b13` | Warning fill and text |
 | `--tapit-danger-soft` / `--tapit-danger` | `#fff1f0` / `#a33c38` | Danger fill and text |
 
-### Profile theme tokens
+### Profile themes
 
-Paper uses the shared Soft Precision tokens. Moss and Night keep their existing colors in named tokens so the profile themes do not add colors to shared app surfaces.
+Theme palettes live in `PROFILE_THEMES` in `src/lib/profile-appearance.ts`, not in `globals.css`. Each theme defines the same roles:
 
-| Theme | Named tokens |
-| --- | --- |
-| Paper | `--tapit-ink: #1b2433`, `--tapit-muted: #626f82`, `--tapit-surface: #ffffff`, `--tapit-paper: #f4f6fa`, `--tapit-soft-surface: #f0f3f9`, `--tapit-accent: #3f6de8`, `--tapit-accent-strong: #315fe4`, `--tapit-accent-soft: #e8edf9` |
-| Moss | `--tapit-moss-ink: #17352b`, `--tapit-moss-muted: #4f6d5c`, `--tapit-moss-surface: #f7fbf8`, `--tapit-moss-paper: #e8f1eb`, `--tapit-moss-soft-surface: #dcece2`, `--tapit-moss-accent: #176b57`, `--tapit-moss-accent-strong: #105543` |
-| Night | `--tapit-night-ink: #f2f6f1`, `--tapit-night-muted: #b7c9c0`, `--tapit-night-surface: #22302b`, `--tapit-night-paper: #17211f`, `--tapit-night-soft-surface: #2d4239`, `--tapit-night-accent: #7bc2a9`, `--tapit-night-accent-strong: #a0dbc5` |
+| Theme | Page | Surface | Soft surface | Accent soft | Ink | Muted | Accent | Accent text |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Paper | `#f4f6fa` | `#ffffff` | `#f0f3f9` | `#e8edf9` | `#1b2433` | `#626f82` | `#3f6de8` | `#315fe4` |
+| Moss | `#e8f1eb` | `#f7fbf8` | `#dcece2` | `#dcece2` | `#17352b` | `#4f6d5c` | `#176b57` | `#105543` |
+| Lagoon | `#e3f1f4` | `#f7fcfd` | `#d5e9ee` | `#d5e9ee` | `#10333d` | `#456570` | `#0f6f86` | `#0b5a6d` |
+| Sandstone | `#f1e7d8` | `#fbf6ee` | `#ebdfcc` | `#f0e2cd` | `#33261a` | `#6b5844` | `#8a5424` | `#74451b` |
+| Blush | `#fbeaec` | `#fffafa` | `#f6dde1` | `#f9e1e5` | `#3b1c26` | `#7a525d` | `#a83a5c` | `#922f4e` |
+| Night | `#17211f` | `#22302b` | `#2d4239` | `#2d4239` | `#f2f6f1` | `#b7c9c0` | `#7bc2a9` | `#a0dbc5` |
+| Midnight | `#0b1730` | `#14233f` | `#1d3054` | `#1d3054` | `#eef4ff` | `#a8b8d6` | `#5aa9ff` | `#8cc4ff` |
+| Obsidian | `#0f1014` | `#1a1c23` | `#252833` | `#2a2740` | `#f4f4f7` | `#a9adba` | `#8f7bff` | `#b3a6ff` |
 
-The existing Warm Studio profile preset keeps its saved colors in named `--tapit-warm-studio-*` tokens. These values stay within profile surfaces.
+These eight are the ready-made themes. Two more are for card owners:
+
+- **Warm Studio** has a fixed palette in the same list. It is stored on top of Paper.
+- **Custom** builds its palette from four customer colors: page, surface, text, and accent.
+
+Both use Plain links until the customer picks a link style; the ready-made themes use Cards.
+
+`resolveProfileAppearance` turns the theme and the customer's choices into final colors. `PublicProfile` sets them as inline `--tapit-*` variables, so shared utilities such as `bg-tapit-surface` work inside a profile without changing the app around it. Do not add theme-specific color classes or tokens. The one profile color left in `globals.css` is `--tapit-warm-studio-identity`, the dark label behind white names and bios.
+
+### Profile color contrast
+
+- Accent text, names, and bios reach at least 4.5:1 on every surface they use. A color that falls short moves toward black or white only as far as needed, and the editor says when the change is noticeable.
+- An accent fill reaches at least 2:1 against the page. Its label is white or near-black, whichever reaches 4.5:1, and hover moves the fill away from the label color.
+- A pure white name or bio on a light theme stays white and gets the dark label.
+- Any valid six-digit hex color is accepted for the accent, name, and bio. Invalid hex values are rejected.
+- The Custom palette is stricter: publishing is blocked until its text and accent are readable. **Make colors readable** fixes the palette.
+- New themes must pass `tests/unit/profile-appearance.test.ts`.
 
 ### Shape, spacing, and elevation
 
 - Use a `12px` radius for controls and tiles, a `20px` radius for cards and sheets, and a full pill radius for pills and avatars.
-- The one exception is square corners (`rounded-none`) on the public profile's phone layouts: the full-surface preview and the live public profile below the `sm` breakpoint, where the profile runs edge to edge. Do not use square corners anywhere else.
+- Profiles are the one exception, because card owners choose the shape. Corners can be Sharp (`4px` controls, `6px` cards), Soft (the default `12px` and `20px`), or Round (pill controls, `28px` cards). Photos can be a circle, rounded (`28px`), or square (`4px`). The corner style overrides `--tapit-radius-control` and `--tapit-radius-card` inside the profile, so keep using `rounded-control` and `rounded-card`.
 - Use the spacing scale `4, 8, 12, 16, 24, 32, 48, 64px`.
 - Give cards `24px` of padding, use `16px` between cards, and use `32px` between sections.
 - Use one shadow token, `--tapit-shadow: 0 1px 2px rgb(27 36 51 / .04), 0 8px 24px rgb(27 36 51 / .05)`.
-- Separate content with tone and spacing. Do not add divider borders or `1px` outlines to cards, inputs, or navigation items.
+- Separate content with tone and spacing. Do not add divider borders or `1px` outlines to cards, inputs, or navigation items. The customer-chosen Outline link style is the one exception; it uses `.tapit-profile-outline`, an inset shadow that keeps every link style the same size.
 - Keep a visible focus indicator for keyboard users. Focus indicators are not decorative component outlines.
 
 ### Layout and spacing
 
-- Use a centered, single-column public profile with a 448px maximum width and generous breathing room.
-- Keep link buttons visually consistent and easy to scan. Identity appears before links; Save contact stays visually distinct from external destinations.
+- Use a centered, single-column public profile with a 448px maximum width and generous breathing room. This is the default at every screen size.
+- Keep the links on one profile visually consistent and easy to scan. Identity appears before links. Save contact follows the links.
 - Use the documented spacing scale across form groups, rows, cards, and sections.
 - Use rounded panels and tonal surfaces. Reserve larger gaps for section changes and page edges.
 - Keep one clear primary action per context: Publish, Add link, Register/Assign, or Save contact.
@@ -464,15 +502,17 @@ The existing Warm Studio profile preset keeps its saved colors in named `--tapit
 ### Color
 
 - Use the cool neutral application base and blue accent tokens above for shared controls and navigation.
-- Use Soft Precision tokens for shared app screens. Apply Paper, Moss, and Night tokens to profile surfaces.
+- Use Soft Precision tokens for shared app screens. Apply profile theme palettes only inside a profile.
 - Pair status colors with visible labels and, where useful, icons. Never communicate state by color alone.
 - Preserve the focus ring, readable contrast, and reduced-motion behavior across themes and responsive layouts.
-- The slideshow reduced-motion notice uses warm-studio muted (about 5.4:1 on the warm studio surface), replacing the one-off #594c43.
+- The slideshow reduced-motion notice uses the profile's muted color.
 
 ### Typography
 
 - Use the system stack `ui-sans-serif`, `-apple-system`, `BlinkMacSystemFont`, `"Segoe UI"`, and `sans-serif` for body text, fields, navigation, statuses, and buttons.
 - Use the same system sans-serif stack for `.tapit-display`, application page headings, and marketing display text.
+- Profiles offer four font pairings: Clean (the system sans-serif), Serif name, Full serif, and Mono name. They use system stacks only, so a profile never waits for a font to download. The stacks live in `PROFILE_FONT_FAMILIES`.
+- Profile names are `20px` (Compact), `28px` (Comfortable, the default), or `40px` (Editorial).
 - Use only `12px`, `14px`, `16px`, `20px`, `28px`, `40px`, and `56px` text sizes. Reserve `56px` for the landing page hero.
 - Use compact uppercase tracking for small section labels, clear heading levels for page context, and comfortable line height for body copy and legal content.
 - Keep public identity and link labels readable; use small metadata only for secondary status and timestamps.
@@ -489,7 +529,7 @@ Reduced-transparency mode replaces translucent surfaces with solid ones. Blur st
 
 - Build Tapit-owned components with Tailwind CSS.
 - Use the existing `Icon` component for interface icons.
-- Images use `--tapit-shadow` via `.tapit-image-outline`, or `shadow-image` on the public profile avatar. On dark profile surfaces (Night, and custom colours whose surface is dark) the profile sets `--tapit-image-shadow` to a 10% white hairline plus the standard shadow, because the shadow alone disappears. Full-bleed images inside a clipped frame rely on the frame for their edge.
+- Images use `--tapit-shadow` via `.tapit-image-outline`, or `shadow-image` on the public profile avatar. On dark profile surfaces (Night, Midnight, Obsidian, and custom colours whose surface is dark) the profile sets `--tapit-image-shadow` to a 10% white hairline plus the standard shadow, because the shadow alone disappears. Full-bleed images inside a clipped frame rely on the frame for their edge.
 - Use accessible behavior for dialogs, menus, tabs, toggles, and reordering without adopting an opinionated visual library.
 - Use `44px`-tall buttons. Hover states change color only; they do not lift or scale.
 - Prefer direct manipulation with explicit save/publish semantics.
@@ -497,6 +537,8 @@ Reduced-transparency mode replaces translucent surfaces with solid ones. Blur st
 - Confirm deactivation, replacement, deletion, and suspension.
 - Provide immediate, specific feedback for validation and server outcomes.
 - Avoid automatic publication, hidden destructive behavior, and hover-only interactions.
+
+The profile preview renders the same `PublicProfile` layout as the live page at a fixed size, 360×780 for Phone or 1120×780 for Desktop, and scales it evenly to fit. Do not add preview-only profile layouts.
 
 The customer workspace shell subscribes to `api.profiles.mine` in read-only mode, and only for customers who own a profile. It uses the result to show the Live or Draft status chip and the `/slug` link. This shares the subscription already open on customer profile pages.
 
@@ -543,7 +585,7 @@ The route-family and accessibility checks run against the local demo. No Preview
 - Password input and confirmation field.
 - URL/action input with scheme validation.
 - Image upload, crop, and preview.
-- Theme selector and style controls.
+- Theme selector, color picker, and style and layout controls.
 - Draft/publish action bar.
 - Inline validation message.
 - Live-region success message.
@@ -593,7 +635,7 @@ The route-family and accessibility checks run against the local demo. No Preview
 - Current profile URL plus unique card URL: administrator slug changes update the direct profile address while card-specific URLs keep working and can be replaced independently. Supports FR-021–FR-023.
 - Fixed inactive/unavailable pages: reduces leakage and design drift, at the cost of less personalization.
 - No customer Cards screen: respects administrator ownership of physical inventory and prevents accidental reassignment.
-- Basic themes with custom UI: supports Tapit’s own visual language, while increasing accessibility responsibility.
+- Ready-made themes plus card-owner options: gives profiles their own character. Automatic contrast adjustment keeps free color choice readable, at the cost of sometimes shifting a chosen color.
 - Aggregate analytics only: preserves privacy, but limits diagnostic detail and unique-view accuracy.
 - Save contact as one focused public action: supports the business-card outcome without introducing CRM features.
 - External links open separately where supported: preserves the Tapit profile, while browser behavior cannot be fully controlled.
@@ -601,7 +643,7 @@ The route-family and accessibility checks run against the local demo. No Preview
 
 ## Open questions
 
-- Do not introduce a custom font or expand the profile theme catalog without a separate design decision.
+- Do not introduce a downloaded font or expand the profile theme catalog further without a separate design decision.
 - Production domain and final public URL branding are TBD.
 - Maximum links per profile is TBD.
 - Setup-link expiry, resend, and invalidation behavior are TBD.
